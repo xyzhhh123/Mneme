@@ -1,0 +1,22 @@
+<svg width="760" height="170" viewBox="0 0 760 170" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="20" y="78" fill="#F2F6FB" font-size="60" font-weight="700">Mneme</text>
+    <text x="23" y="111" fill="#AAB7C8" font-size="17" font-weight="500">Evidence-led long-term memory for AI agents</text>
+    <text x="23" y="139" fill="#7F8DA1" font-size="13">Durable notes · rebuildable indexes · exact retrieval · transactional Dreaming</text>
+  </g>
+  <g transform="translate(560 24)">
+    <rect x="0" y="0" width="170" height="116" rx="20" fill="#172333" stroke="#2C3B50"/>
+    <path d="M28 32H142" stroke="#33445B" stroke-width="2" stroke-linecap="round"/>
+    <path d="M28 58H142" stroke="#33445B" stroke-width="2" stroke-linecap="round"/>
+    <path d="M28 84H142" stroke="#33445B" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="36" cy="32" r="7" fill="#58B9B1"/>
+    <circle cx="36" cy="58" r="7" fill="#E4A05C"/>
+    <circle cx="36" cy="84" r="7" fill="#7FA3E0"/>
+    <rect x="54" y="25" width="68" height="14" rx="7" fill="#264A4C"/>
+    <rect x="54" y="51" width="86" height="14" rx="7" fill="#4A3525"/>
+    <rect x="54" y="77" width="74" height="14" rx="7" fill="#283B5D"/>
+    <path d="M121 32H139" stroke="#58B9B1" stroke-width="3" stroke-linecap="round"/>
+    <path d="M131 58H139" stroke="#E4A05C" stroke-width="3" stroke-linecap="round"/>
+    <path d="M119 84H139" stroke="#7FA3E0" stroke-width="3" stroke-linecap="round"/>
+  </g>
+</svg>
