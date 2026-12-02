@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# Local state and credentials
+.env
+.mneme/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Benchmark and evaluation outputs
+bench/runs/
+bench/.cache/
+bench/build-context/
+*.jsonl.tmp
+
+# Editors and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

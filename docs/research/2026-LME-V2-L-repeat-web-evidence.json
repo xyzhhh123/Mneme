@@ -1,0 +1,189 @@
+{
+  "classification_counts": {
+    "correct": 4,
+    "no_lexical_gold_evidence": 1,
+    "retrieval_miss": 1
+  },
+  "diagnostics": [
+    {
+      "answer_gold": "three",
+      "attribution_reason": "",
+      "attribution_source": "lexical_heuristic",
+      "candidate_retrieved": false,
+      "candidate_trajectory_ids": [
+        "4ae82e48",
+        "6ea56646",
+        "06a17a60",
+        "2ab85f90",
+        "e94615d0",
+        "1e58cea9",
+        "a5a78494"
+      ],
+      "classification": "correct",
+      "evidence_in_context": false,
+      "l_failure_layer": "correct",
+      "phrase_trajectory_counts": {
+        "three": 7
+      },
+      "phrases": [
+        "three"
+      ],
+      "question_id": "60f2b293",
+      "question_type": "static-environment",
+      "response": "three",
+      "retrieved_trajectory_ids": [
+        "2d00b63d",
+        "8012d4f3",
+        "b1c719fb"
+      ],
+      "score_bool": true
+    },
+    {
+      "answer_gold": "No quantity-added text is shown in that notification.",
+      "attribution_reason": "The exact note says the confirmation alert contains no quantity, but the submitted answer omits that required negation.",
+      "attribution_source": "manual_label",
+      "candidate_retrieved": false,
+      "candidate_trajectory_ids": [],
+      "classification": "no_lexical_gold_evidence",
+      "evidence_in_context": false,
+      "l_failure_layer": "reader_failure",
+      "phrase_trajectory_counts": {
+        "no quantity added text is shown in that notification": 0
+      },
+      "phrases": [
+        "no quantity added text is shown in that notification"
+      ],
+      "question_id": "d47ca5c8",
+      "question_type": "dynamic-environment-abs",
+      "response": "The pop-up confirmation says: \u201cYou added <product> to your shopping cart.\u201d",
+      "retrieved_trajectory_ids": [
+        "1e58cea9"
+      ],
+      "score_bool": false
+    },
+    {
+      "answer_gold": "You cannot.",
+      "attribution_reason": "The observed Hide controls conflict with the benchmark's gold answer.",
+      "attribution_source": "manual_label",
+      "candidate_retrieved": false,
+      "candidate_trajectory_ids": [
+        "2af3e2bb"
+      ],
+      "classification": "retrieval_miss",
+      "evidence_in_context": false,
+      "l_failure_layer": "ambiguous_evidence",
+      "phrase_trajectory_counts": {
+        "you cannot": 1
+      },
+      "phrases": [
+        "you cannot"
+      ],
+      "question_id": "e532c01e",
+      "question_type": "static-environment-abs",
+      "response": "On a subreddit listing, use the \u201cHide\u201d link in each submission\u2019s action row to hide that post from your view (click again/\u201cUnhide\u201d to restore it). For comments, open the submission and click the \u201cHide \u2212\u201d checkbox/toggle next to a comment to collapse/hide that comment thread; click it again to show it. These are per-user toggles, not moderator removals.",
+      "retrieved_trajectory_ids": [],
+      "score_bool": false
+    },
+    {
+      "answer_gold": "The premise is false. That bulk-update workflow does not expose a separate `Pricing` tab with an `On Sale` toggle.",
+      "attribution_reason": "",
+      "attribution_source": "lexical_heuristic",
+      "candidate_retrieved": false,
+      "candidate_trajectory_ids": [],
+      "classification": "correct",
+      "evidence_in_context": false,
+      "l_failure_layer": "correct",
+      "phrase_trajectory_counts": {
+        "the premise is false that bulk update workflow does not expose a separate pricing tab with an on sale toggle": 0
+      },
+      "phrases": [
+        "the premise is false that bulk update workflow does not expose a separate pricing tab with an on sale toggle"
+      ],
+      "question_id": "edc22f24",
+      "question_type": "procedure-abs",
+      "response": "The premise is flawed: the Update Attributes page in this Magento admin has no Pricing tab or On Sale toggle. The actual controls to use are Attributes (tab), Change (checkbox for Sale), [global] Sale Change (drop-down set to Yes), and Save (button).",
+      "retrieved_trajectory_ids": [
+        "90d36b63",
+        "e9a95d4f"
+      ],
+      "score_bool": true
+    },
+    {
+      "answer_gold": "forums, create forum",
+      "attribution_reason": "",
+      "attribution_source": "lexical_heuristic",
+      "candidate_retrieved": true,
+      "candidate_trajectory_ids": [
+        "4ae82e48",
+        "1ad1af4b",
+        "2e8f6477",
+        "56b3344d"
+      ],
+      "classification": "correct",
+      "evidence_in_context": true,
+      "l_failure_layer": "correct",
+      "phrase_trajectory_counts": {
+        "create forum": 4,
+        "forums": 12
+      },
+      "phrases": [
+        "forums",
+        "create forum"
+      ],
+      "question_id": "fec652a9",
+      "question_type": "procedure",
+      "response": "Forums, Create forum",
+      "retrieved_trajectory_ids": [
+        "1ad1af4b"
+      ],
+      "score_bool": true
+    },
+    {
+      "answer_gold": "Attributes, Advanced Inventory, Websites",
+      "attribution_reason": "",
+      "attribution_source": "lexical_heuristic",
+      "candidate_retrieved": true,
+      "candidate_trajectory_ids": [
+        "bfd28157",
+        "6ea56646",
+        "8a19ff1d",
+        "ef39085f",
+        "90d36b63",
+        "366f17da",
+        "e9a95d4f",
+        "83047b5f",
+        "2cfe4dab"
+      ],
+      "classification": "correct",
+      "evidence_in_context": true,
+      "l_failure_layer": "correct",
+      "phrase_trajectory_counts": {
+        "advanced inventory": 9,
+        "attributes": 9,
+        "websites": 19
+      },
+      "phrases": [
+        "attributes",
+        "advanced inventory",
+        "websites"
+      ],
+      "question_id": "ffa4e57e",
+      "question_type": "dynamic-environment",
+      "response": "Attributes, Advanced Inventory, Websites",
+      "retrieved_trajectory_ids": [
+        "e9a95d4f"
+      ],
+      "score_bool": true
+    }
+  ],
+  "haystack_source": "H:\\bench\\memory-bench\\data\\longmemeval-v2\\slices\\gradus-text-heldout12-phaseh\\web\\haystack.json",
+  "l_failure_layers": {
+    "ambiguous_evidence": 1,
+    "correct": 4,
+    "reader_failure": 1
+  },
+  "manual_label_count": 2,
+  "question_count": 6,
+  "result_source": "H:\\bench\\memory-bench\\results\\lme-heldout12-l1-exact-element-repeat-r3-lexical-mneme-web\\per_question.jsonl",
+  "trajectory_source": "H:\\bench\\memory-bench\\data\\longmemeval-v2\\slices\\gradus-text-heldout12-phaseh\\trajectories.jsonl"
+}

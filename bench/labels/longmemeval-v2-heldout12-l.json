@@ -1,0 +1,27 @@
+{
+  "benchmark": "LongMemEval-V2",
+  "slice": "gradus-text-heldout12-phaseh",
+  "diagnostic_only": true,
+  "questions": {
+    "233f9f09": {
+      "l_failure_layer": "retrieval_miss",
+      "reason": "The comparison evidence needed to establish the correct catalog item was not retrieved into the final context."
+    },
+    "c4c0e117": {
+      "l_failure_layer": "assembly_loss",
+      "reason": "The final context contains only one side of the required dynamic transition."
+    },
+    "d47ca5c8": {
+      "l_failure_layer": "reader_failure",
+      "reason": "The exact note says the confirmation alert contains no quantity, but the submitted answer omits that required negation."
+    },
+    "edc22f24": {
+      "l_failure_layer": "reader_failure",
+      "reason": "The exact Update Attributes states are present, but the reader invents unsupported UI content."
+    },
+    "e532c01e": {
+      "l_failure_layer": "ambiguous_evidence",
+      "reason": "The observed Hide controls conflict with the benchmark's gold answer."
+    }
+  }
+}

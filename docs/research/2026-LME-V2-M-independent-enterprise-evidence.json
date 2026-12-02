@@ -1,0 +1,229 @@
+{
+  "classification_counts": {
+    "correct": 3,
+    "no_lexical_gold_evidence": 3
+  },
+  "diagnostics": [
+    {
+      "answer_gold": "5 - Planning",
+      "attribution_reason": "",
+      "attribution_source": "lexical_heuristic",
+      "candidate_retrieved": true,
+      "candidate_trajectory_ids": [
+        "96131e7b",
+        "13083bae",
+        "9c420e86",
+        "2f191311",
+        "1046053f",
+        "be7dbdb2",
+        "4919aae9",
+        "110d48d3",
+        "14825d3a",
+        "52836f8d",
+        "6a84271c",
+        "6dedfb73",
+        "afc7df70",
+        "25a8b10b",
+        "1a755059",
+        "2083b6e5",
+        "4c36a575",
+        "785aa5fe",
+        "28151f9c",
+        "4db02b16",
+        "096432bf",
+        "e72dc073",
+        "013696c4",
+        "454485ca",
+        "435237ce",
+        "afa62eac",
+        "2010814f",
+        "8b74ffaa",
+        "fa42acc1",
+        "3fafa5c3",
+        "933a1321",
+        "2ebe08f4",
+        "16eb5333",
+        "276f9dff",
+        "02dad10c",
+        "6022defe",
+        "49f98e9e",
+        "1d56a4d6",
+        "12457787",
+        "1d1cac57",
+        "857659bd",
+        "1cf3ac18",
+        "72e456ca"
+      ],
+      "classification": "correct",
+      "evidence_in_context": true,
+      "l_failure_layer": "correct",
+      "phrase_trajectory_counts": {
+        "5 planning": 43
+      },
+      "phrases": [
+        "5 planning"
+      ],
+      "question_id": "14a823df",
+      "question_type": "dynamic-environment",
+      "response": "5 - Planning",
+      "retrieved_trajectory_ids": [
+        "13083bae",
+        "6022defe"
+      ],
+      "score_bool": true
+    },
+    {
+      "answer_gold": "There is no extra stage inserted before delivery on that MacBook order timeline.",
+      "attribution_reason": "",
+      "attribution_source": "lexical_heuristic",
+      "candidate_retrieved": false,
+      "candidate_trajectory_ids": [],
+      "classification": "no_lexical_gold_evidence",
+      "evidence_in_context": false,
+      "l_failure_layer": "ambiguous_evidence",
+      "phrase_trajectory_counts": {
+        "there is no extra stage inserted before delivery on that macbook order timeline": 0
+      },
+      "phrases": [
+        "there is no extra stage inserted before delivery on that macbook order timeline"
+      ],
+      "question_id": "2fab8b79",
+      "question_type": "dynamic-environment-abs",
+      "response": "Configuration",
+      "retrieved_trajectory_ids": [
+        "4919aae9",
+        "91870469"
+      ],
+      "score_bool": false
+    },
+    {
+      "answer_gold": "Grow Business; Run Business; Transform Business",
+      "attribution_reason": "",
+      "attribution_source": "lexical_heuristic",
+      "candidate_retrieved": true,
+      "candidate_trajectory_ids": [
+        "1046053f",
+        "e72dc073",
+        "435237ce",
+        "3fafa5c3",
+        "1cf3ac18"
+      ],
+      "classification": "correct",
+      "evidence_in_context": true,
+      "l_failure_layer": "correct",
+      "phrase_trajectory_counts": {
+        "grow business": 5,
+        "run business": 7,
+        "transform business": 5
+      },
+      "phrases": [
+        "grow business",
+        "run business",
+        "transform business"
+      ],
+      "question_id": "634973c3",
+      "question_type": "static-environment",
+      "response": "Grow Business; Run Business; Transform Business",
+      "retrieved_trajectory_ids": [
+        "e72dc073"
+      ],
+      "score_bool": true
+    },
+    {
+      "answer_gold": "F",
+      "attribution_reason": "",
+      "attribution_source": "lexical_heuristic",
+      "candidate_retrieved": true,
+      "candidate_trajectory_ids": [
+        "1046053f",
+        "110d48d3",
+        "3c588c61",
+        "afc7df70",
+        "e72dc073",
+        "435237ce",
+        "3fafa5c3",
+        "276f9dff",
+        "1cf3ac18"
+      ],
+      "classification": "correct",
+      "evidence_in_context": false,
+      "l_failure_layer": "correct",
+      "phrase_trajectory_counts": {
+        "f": 9
+      },
+      "phrases": [
+        "f"
+      ],
+      "question_id": "aca57021",
+      "question_type": "procedure",
+      "response": "F",
+      "retrieved_trajectory_ids": [
+        "096432bf",
+        "3c588c61"
+      ],
+      "score_bool": true
+    },
+    {
+      "answer_gold": "There is no extra sorting option after `Alphabetical` in that `Sort by` list.",
+      "attribution_reason": "",
+      "attribution_source": "lexical_heuristic",
+      "candidate_retrieved": false,
+      "candidate_trajectory_ids": [],
+      "classification": "no_lexical_gold_evidence",
+      "evidence_in_context": false,
+      "l_failure_layer": "ambiguous_evidence",
+      "phrase_trajectory_counts": {
+        "there is no extra sorting option after alphabetical in that sort by list": 0
+      },
+      "phrases": [
+        "there is no extra sorting option after alphabetical in that sort by list"
+      ],
+      "question_id": "ebad58ed",
+      "question_type": "static-environment-abs",
+      "response": "UNKNOWN",
+      "retrieved_trajectory_ids": [
+        "e72dc073"
+      ],
+      "score_bool": false
+    },
+    {
+      "answer_gold": "That workflow does not specify an additional comparison field beyond `Amount`, `Task`, `Short description`, and `Date`.",
+      "attribution_reason": "",
+      "attribution_source": "lexical_heuristic",
+      "candidate_retrieved": false,
+      "candidate_trajectory_ids": [],
+      "classification": "no_lexical_gold_evidence",
+      "evidence_in_context": false,
+      "l_failure_layer": "ambiguous_evidence",
+      "phrase_trajectory_counts": {
+        "and date": 0,
+        "short description": 58,
+        "task": 80,
+        "that workflow does not specify an additional comparison field beyond amount": 0
+      },
+      "phrases": [
+        "that workflow does not specify an additional comparison field beyond amount",
+        "task",
+        "short description",
+        "and date"
+      ],
+      "question_id": "f02bec54",
+      "question_type": "procedure-abs",
+      "response": "User",
+      "retrieved_trajectory_ids": [
+        "435237ce",
+        "911969c3"
+      ],
+      "score_bool": false
+    }
+  ],
+  "haystack_source": "H:\\bench\\memory-bench\\data\\longmemeval-v2\\slices\\gradus-text-m-independent12-v1\\enterprise\\haystack.json",
+  "l_failure_layers": {
+    "ambiguous_evidence": 3,
+    "correct": 3
+  },
+  "manual_label_count": 0,
+  "question_count": 6,
+  "result_source": "H:\\bench\\memory-bench\\results\\lme-m-independent12-r1b-lexical-mneme-enterprise\\per_question.jsonl",
+  "trajectory_source": "H:\\bench\\memory-bench\\data\\longmemeval-v2\\slices\\gradus-text-m-independent12-v1\\trajectories.jsonl"
+}

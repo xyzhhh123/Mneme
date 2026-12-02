@@ -1,0 +1,1165 @@
+{
+  "config": {
+    "embedding_enabled": true,
+    "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\configs\\lme_mneme.json",
+    "provider_disabled_fallback": "lexical_only",
+    "route_policy": {
+      "element_followup_limit": 8,
+      "element_global_fallback": true,
+      "enabled_routes": [
+        "memory_fts",
+        "evidence_event_fts",
+        "evidence_element_fts",
+        "semantic_memory",
+        "semantic_evidence",
+        "semantic_element"
+      ],
+      "group_by_session": false,
+      "neighbor_distance": 1,
+      "neighbor_limit": 8,
+      "rrf_k": 60,
+      "semantic_backfill_max_documents": 32,
+      "semantic_backfill_seconds": 8,
+      "semantic_concurrency": 8,
+      "semantic_element_document_limit": 128,
+      "semantic_element_limit": 8,
+      "semantic_element_parent_limit": 8,
+      "semantic_embed_batch_size": 10,
+      "semantic_max_chars_per_document": 12000,
+      "semantic_max_documents": 100000,
+      "semantic_max_vector_bytes": 67108864,
+      "semantic_query_timeout_seconds": 8
+    },
+    "sha256": "6320ae2a2bebc06514806bd001526adfef8bfa1fb502c5e2ea7368a4a888406f"
+  },
+  "created_at_utc": "2026-12-01T09:50:56.022328+00:00",
+  "git": {
+    "commit": "a2dc115e04471a991c246decc81f8376e6aeed0e",
+    "dirty": true,
+    "status_count": 73
+  },
+  "leakage_clean": true,
+  "leakage_violations": [],
+  "runs": [
+    {
+      "args": {
+        "domain": "enterprise",
+        "load_memory_dir": "H:\\bench\\memory-bench\\results\\lme-m-full20-enterprise-fullroutes-r1c-clean\\memory_state",
+        "max_completion_tokens": 8192,
+        "memory_config_path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\configs\\lme_mneme.json",
+        "memory_context_max_tokens": 200000,
+        "model": "deepseek-v4.1-flash",
+        "prompt_build_max_workers": 4,
+        "reader_enable_thinking": true,
+        "reader_max_concurrent_requests": 2,
+        "temperature": 0.0,
+        "top_k": 20,
+        "top_p": 0.95
+      },
+      "metrics": {
+        "abstention_by_category": {
+          "dynamic-abs": {
+            "count": 3,
+            "pct_answered_wrong": 0.3333333333333333,
+            "pct_correct": 0.3333333333333333,
+            "pct_unknown": 0.3333333333333333
+          },
+          "procedure-abs": {
+            "count": 1,
+            "pct_answered_wrong": 1.0,
+            "pct_correct": 0.0,
+            "pct_unknown": 0.0
+          },
+          "static-abs": {
+            "count": 1,
+            "pct_answered_wrong": 0.0,
+            "pct_correct": 0.0,
+            "pct_unknown": 1.0
+          }
+        },
+        "abstention_overall": {
+          "count": 5,
+          "pct_answered_wrong": 0.4,
+          "pct_correct": 0.2,
+          "pct_unknown": 0.4
+        },
+        "combined_abstention_by_category": {
+          "dynamic": {
+            "count": 4,
+            "pct_answered_wrong": 0.25,
+            "pct_correct": 0.5,
+            "pct_unknown": 0.25
+          },
+          "procedure": {
+            "count": 6,
+            "pct_answered_wrong": 0.3333333333333333,
+            "pct_correct": 0.6666666666666666,
+            "pct_unknown": 0.0
+          },
+          "static": {
+            "count": 10,
+            "pct_answered_wrong": 0.2,
+            "pct_correct": 0.5,
+            "pct_unknown": 0.3
+          }
+        },
+        "completed_at_utc": "2026-12-01T09:43:49.694921+00:00",
+        "memory_context": {
+          "avg_final_tokens": 8864.35,
+          "avg_original_tokens": 8864.35,
+          "num_truncated_sequences": 0
+        },
+        "memory_post_query": {
+          "avg_seconds": 0.007483750004030299,
+          "max_seconds": 0.04437869999674149,
+          "p50_seconds": 0.005041800002800301,
+          "p95_seconds": 0.04437869999674149,
+          "total_seconds": 0.14967500008060597
+        },
+        "memory_query": {
+          "avg_seconds": 135.40934074999822,
+          "max_seconds": 333.1005359000119,
+          "p50_seconds": 106.91853140000603,
+          "p95_seconds": 333.1005359000119,
+          "total_seconds": 2708.1868149999646
+        },
+        "non_abstention_by_category": {
+          "dynamic": {
+            "count": 1,
+            "pct_answered_wrong": 0.0,
+            "pct_correct": 1.0,
+            "pct_unknown": 0.0
+          },
+          "gotchas": {
+            "count": 0,
+            "pct_answered_wrong": null,
+            "pct_correct": null,
+            "pct_unknown": null
+          },
+          "procedure": {
+            "count": 5,
+            "pct_answered_wrong": 0.2,
+            "pct_correct": 0.8,
+            "pct_unknown": 0.0
+          },
+          "static": {
+            "count": 9,
+            "pct_answered_wrong": 0.2222222222222222,
+            "pct_correct": 0.5555555555555556,
+            "pct_unknown": 0.2222222222222222
+          }
+        },
+        "overall": {
+          "count_abstention": 5,
+          "count_all_questions": 20,
+          "count_non_abstention": 15,
+          "overall_abstention_only": 0.2,
+          "overall_full_set": 0.55,
+          "overall_non_abstention_only": 0.6666666666666666
+        },
+        "shared_haystack": true,
+        "shared_haystack_ids": [
+          "f224a4eb",
+          "1f2793bd",
+          "96131e7b",
+          "13083bae",
+          "132da65a",
+          "77502b3f",
+          "4b3a3363",
+          "0ab99e0c",
+          "1d03b25f",
+          "9c420e86",
+          "2f191311",
+          "2ae5ac35",
+          "0b072635",
+          "4c9eaae0",
+          "247282e9",
+          "13c89395",
+          "102263ff",
+          "1046053f",
+          "be7dbdb2",
+          "16143664",
+          "352226dd",
+          "1dd9a032",
+          "4919aae9",
+          "110d48d3",
+          "911969c3",
+          "787ceaeb",
+          "c10b0c43",
+          "885de7d3",
+          "14825d3a",
+          "52836f8d",
+          "91870469",
+          "3c588c61",
+          "18deaf75",
+          "054c4ed2",
+          "1485f2f8",
+          "6a84271c",
+          "42b931a1",
+          "6dedfb73",
+          "36041ba0",
+          "afc7df70",
+          "bd6eb5c4",
+          "5c4a3809",
+          "25a8b10b",
+          "e012183c",
+          "55f7abe9",
+          "1a755059",
+          "2083b6e5",
+          "658d12db",
+          "4c36a575",
+          "785aa5fe",
+          "28151f9c",
+          "b1ba591c",
+          "12c22166",
+          "e9f683bd",
+          "fc0e8ec3",
+          "dc083cd0",
+          "22743fb5",
+          "1c29cf20",
+          "4db02b16",
+          "096432bf",
+          "e72dc073",
+          "013696c4",
+          "454485ca",
+          "435237ce",
+          "afa62eac",
+          "8362568d",
+          "2621b470",
+          "2010814f",
+          "140c90d8",
+          "8b74ffaa",
+          "fa42acc1",
+          "683720a4",
+          "3fafa5c3",
+          "933a1321",
+          "89cf6e06",
+          "2ebe08f4",
+          "16eb5333",
+          "6cd3cdc4",
+          "276f9dff",
+          "02dad10c",
+          "6c4a4684",
+          "6022defe",
+          "49f98e9e",
+          "38b757f1",
+          "f2bbf553",
+          "11c0fff6",
+          "cfd9c5e9",
+          "0c80a9e1",
+          "1d56a4d6",
+          "170f5570",
+          "12457787",
+          "45a55aa7",
+          "ee081745",
+          "1d1cac57",
+          "857659bd",
+          "f92c1020",
+          "fd4c97b1",
+          "433cea49",
+          "1cf3ac18",
+          "72e456ca"
+        ],
+        "tokens": {
+          "avg_completion_tokens": 1212.85,
+          "avg_prompt_tokens": 2609.25,
+          "avg_total_tokens": 3822.1,
+          "completion_tokens": 24257,
+          "prompt_tokens": 52185,
+          "total_tokens": 76442
+        }
+      },
+      "path": "H:\\bench\\memory-bench\\results\\lme-m-full20-enterprise-fullroutes-r6-mneme-enterprise"
+    },
+    {
+      "args": {
+        "domain": "web",
+        "load_memory_dir": "H:\\bench\\memory-bench\\results\\lme-m-full20-web-fullroutes-r1c\\memory_state",
+        "max_completion_tokens": 8192,
+        "memory_config_path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\configs\\lme_mneme.json",
+        "memory_context_max_tokens": 200000,
+        "model": "deepseek-v4.1-flash",
+        "prompt_build_max_workers": 4,
+        "reader_enable_thinking": true,
+        "reader_max_concurrent_requests": 2,
+        "temperature": 0.0,
+        "top_k": 20,
+        "top_p": 0.95
+      },
+      "metrics": {
+        "abstention_by_category": {
+          "dynamic-abs": {
+            "count": 1,
+            "pct_answered_wrong": 0.0,
+            "pct_correct": 1.0,
+            "pct_unknown": 0.0
+          },
+          "procedure-abs": {
+            "count": 1,
+            "pct_answered_wrong": 1.0,
+            "pct_correct": 0.0,
+            "pct_unknown": 0.0
+          },
+          "static-abs": {
+            "count": 3,
+            "pct_answered_wrong": 0.3333333333333333,
+            "pct_correct": 0.3333333333333333,
+            "pct_unknown": 0.3333333333333333
+          }
+        },
+        "abstention_overall": {
+          "count": 5,
+          "pct_answered_wrong": 0.4,
+          "pct_correct": 0.4,
+          "pct_unknown": 0.2
+        },
+        "combined_abstention_by_category": {
+          "dynamic": {
+            "count": 6,
+            "pct_answered_wrong": 0.16666666666666666,
+            "pct_correct": 0.8333333333333334,
+            "pct_unknown": 0.0
+          },
+          "procedure": {
+            "count": 6,
+            "pct_answered_wrong": 0.16666666666666666,
+            "pct_correct": 0.8333333333333334,
+            "pct_unknown": 0.0
+          },
+          "static": {
+            "count": 8,
+            "pct_answered_wrong": 0.125,
+            "pct_correct": 0.75,
+            "pct_unknown": 0.125
+          }
+        },
+        "completed_at_utc": "2026-12-01T07:54:24.976699+00:00",
+        "memory_context": {
+          "avg_final_tokens": 6940.3,
+          "avg_original_tokens": 6940.3,
+          "num_truncated_sequences": 0
+        },
+        "memory_post_query": {
+          "avg_seconds": 0.0067292549996636804,
+          "max_seconds": 0.024215899989940226,
+          "p50_seconds": 0.005053000000771135,
+          "p95_seconds": 0.024215899989940226,
+          "total_seconds": 0.13458509999327362
+        },
+        "memory_query": {
+          "avg_seconds": 142.8048164250009,
+          "max_seconds": 248.29180959999212,
+          "p50_seconds": 139.28601889999118,
+          "p95_seconds": 248.29180959999212,
+          "total_seconds": 2856.096328500018
+        },
+        "non_abstention_by_category": {
+          "dynamic": {
+            "count": 5,
+            "pct_answered_wrong": 0.2,
+            "pct_correct": 0.8,
+            "pct_unknown": 0.0
+          },
+          "gotchas": {
+            "count": 0,
+            "pct_answered_wrong": null,
+            "pct_correct": null,
+            "pct_unknown": null
+          },
+          "procedure": {
+            "count": 5,
+            "pct_answered_wrong": 0.0,
+            "pct_correct": 1.0,
+            "pct_unknown": 0.0
+          },
+          "static": {
+            "count": 5,
+            "pct_answered_wrong": 0.0,
+            "pct_correct": 1.0,
+            "pct_unknown": 0.0
+          }
+        },
+        "overall": {
+          "count_abstention": 5,
+          "count_all_questions": 20,
+          "count_non_abstention": 15,
+          "overall_abstention_only": 0.4,
+          "overall_full_set": 0.8,
+          "overall_non_abstention_only": 0.9333333333333333
+        },
+        "shared_haystack": true,
+        "shared_haystack_ids": [
+          "dce5a79b",
+          "8a6653c8",
+          "2d00b63d",
+          "4ae82e48",
+          "06c70de4",
+          "3ac1289c",
+          "518d6fea",
+          "9cd66f15",
+          "c7fec7e9",
+          "317e3887",
+          "894816c3",
+          "f1b80250",
+          "28e88ef7",
+          "2325099f",
+          "89ea183d",
+          "ab3a3f6b",
+          "41e879fd",
+          "dbddeaa4",
+          "6d5f3f24",
+          "576d210a",
+          "ffcfdab5",
+          "ff54501d",
+          "1ad1af4b",
+          "4ba5e9cb",
+          "bfd28157",
+          "8db2b8cf",
+          "755aa9ff",
+          "290edbec",
+          "909f8b7e",
+          "ac3ecf96",
+          "6ea56646",
+          "01b7cff8",
+          "cdc1b110",
+          "8012d4f3",
+          "8a19ff1d",
+          "8e64f1b1",
+          "53f7b75e",
+          "763605f1",
+          "5110abd0",
+          "e43e60e4",
+          "0de8561d",
+          "06a17a60",
+          "868ad4c0",
+          "87d5dc7f",
+          "70cc15dc",
+          "2ab85f90",
+          "6279dd00",
+          "ef39085f",
+          "d4949793",
+          "e5aec2da",
+          "78f5c752",
+          "439eed03",
+          "2e8f6477",
+          "90d36b63",
+          "2305e825",
+          "b9109177",
+          "6474579e",
+          "0eef1502",
+          "639cb243",
+          "2a99f536",
+          "ba84f3cc",
+          "366f17da",
+          "c605a94c",
+          "e9db8fea",
+          "02817e5d",
+          "e94615d0",
+          "a48b860b",
+          "3331c568",
+          "d0bcf4db",
+          "128b0f46",
+          "c8041f65",
+          "e45b6563",
+          "e9a95d4f",
+          "3e919e78",
+          "83047b5f",
+          "1e58cea9",
+          "3b4ea1fd",
+          "64bdcaff",
+          "83fa29f7",
+          "2e66df34",
+          "19022110",
+          "11c4dfb8",
+          "07d1d6f4",
+          "5502a021",
+          "80f5526c",
+          "a5a78494",
+          "aacfe598",
+          "1b41458b",
+          "56b3344d",
+          "2af3e2bb",
+          "dddd8aa2",
+          "00c06bce",
+          "e471cc29",
+          "028ee25f",
+          "af969ebc",
+          "b1c719fb",
+          "7633c3df",
+          "49886eee",
+          "17c38707",
+          "2cfe4dab"
+        ],
+        "tokens": {
+          "avg_completion_tokens": 1580.25,
+          "avg_prompt_tokens": 2302.25,
+          "avg_total_tokens": 3882.5,
+          "completion_tokens": 31605,
+          "prompt_tokens": 46045,
+          "total_tokens": 77650
+        }
+      },
+      "path": "H:\\bench\\memory-bench\\results\\lme-m-full20-web-fullroutes-r4-mneme-web"
+    }
+  ],
+  "runtime_code": [
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\agent.py",
+      "sha256": "42f3bff7827cfa25563b8d59b08b44aeb9bb1bcdb0794931a9cbd68bc3e37f05"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\analyze_lme_results.py",
+      "sha256": "144cc8bdc6ea349358f83397a271dd7c569044beb9e029efc2d0c11f6750c791"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\analyze_lme_routes.py",
+      "sha256": "28eafaa3a3f080dc9b9e60a18f9153707e9a3c9a2bcd66d405f369f8027e4276"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\cleanup.py",
+      "sha256": "f841725d466bd7630b1e9c7dcf70c0fd26f7842d8ec1fd1bdf1ad33d86457129"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\common.py",
+      "sha256": "8785a17c09dfe08f0b337b0af423a7ae0378b5bb626b1098db3839bb585a4e6d"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\container.py",
+      "sha256": "5696b1f495351cb8c669a1f7ae783aaca9763853cc8d0b0ca350ad9fe6916fff"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\container_task.py",
+      "sha256": "46212c03bcd5f5c100a1965b847a1eef8f7f1373903c6de9fd6a803f310b814d"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\diagnose_lme_evidence.py",
+      "sha256": "89b37c03a566380f0e6e0265c6228cdb01460d96e427f8b6e3cf4d2f28ba02b6"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\exec_mode.py",
+      "sha256": "f914073eb466e2f78784b6e44ce7db2641b683c0f64ee7a887e5b7635270c98b"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\grade.py",
+      "sha256": "5e4ba13039e03b1a762030bfaeb5aae2b2478f3ee262d7ecf1c44424e433dda1"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\harbor_agent.py",
+      "sha256": "106bbd7c424b50e0a396afb124367f7c14dcb207e1edaa0c4c8bf0707ed75502"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\lme_memory.py",
+      "sha256": "4abfe825533442f528df3d2f146a3842b72e62a27d5d0312984ae2be3d3962f3"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\lme_memory_mneme.py",
+      "sha256": "b3a3e042a5ae78f8578eaf5202081fa1fe323e3973baf89a1b3205f4044f8838"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\lme_query_agent.py",
+      "sha256": "cd75f4eb824e12149acfff8b5de64f8045a533edb54a6c338f1216d303a97d95"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\make_tasks.py",
+      "sha256": "997ec61e6ef32f0148b8c610c693691c4f6e1f71ac10d9ea0d8fc121f97d2acc"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\memory_ab.py",
+      "sha256": "9fd99dfd0e388154e8c42a79df983423a730556185da6ef5e777728804a9380d"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\path_contract_ab.py",
+      "sha256": "3df06929c775e404c472ffa513a275827e5e467090e82fbfbcd508bfca71893c"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\prepare.py",
+      "sha256": "6fa1e62f0603ee2c79111cd2afd15e87fb57520a0fc9bb0ee4583aa56c6cb793"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\prepare_lme_slice.py",
+      "sha256": "66d98be91439f622793361ec1fda16f0adca118fff4d0e0b2bbfebc5651d9957"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\release_manifest.py",
+      "sha256": "92b269804c492414fdbe3b9f12e74354fb746ad59b341cdefb3301ddbadbea1d"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\report.py",
+      "sha256": "85e165b6e73f9dccc147dedef73f11c42221256791bb25438898ba6c3404e446"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\results.py",
+      "sha256": "5e7d4038944371cd09c7cb63247b22b4b6580bfe8b41f5303ee46813c2140791"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\run.py",
+      "sha256": "15dac41739145e43ff8a0baf880b7a15fdbf50657efea2340a1b56cf62546dd4"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\run_lme_harness.py",
+      "sha256": "b87583ecb313983d0b12649d4a725124d5b768b67daaed305f872ad0cf97304e"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\run_lme_parallel.py",
+      "sha256": "69d5d55febe2fdf58b297ab33ecc801cbdb4b65c9df4f327bc1e48db16d062df"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\trace.py",
+      "sha256": "4bb35103615bdbdb0034c39b57f23c6ddeef501fd1de4a3ae9542358e5575715"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\bench\\trace_writer.py",
+      "sha256": "89b5704f0d09f5a6ec5720eabbcfb3821d223f022fbaa108589c13897113b103"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\agent\\agent.py",
+      "sha256": "d02f30210cbffe399ba916d9a599bd7ca5b3c78ab440afb8788b45e1b573b431"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\agent\\base.py",
+      "sha256": "24a4e0698344f7544847394288760cfed8ffb836017e89fdec96d607fc0e22af"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\agent\\hooks.py",
+      "sha256": "e3a1be985c5769ee19209357bdd83c7609cc28b07209063efd65361c21a84817"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\agent\\loop.py",
+      "sha256": "905e206d12b544780a58dd0daa89afd8b6bdb92a374d19915e8d333a1784c120"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\agent\\queues.py",
+      "sha256": "c867746a9bdb6db18b830499ad7c07ad60de3a9fbce29cb34538f0fce425126c"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\agent\\types.py",
+      "sha256": "2f51d588c3077cdbaf56fd27d5e1352ba658d6c4c5c3bb31c6111e1b0f77763b"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\agent\\validation.py",
+      "sha256": "28da714821a7f77a7a755e2b6e43e15bde5e3375f0447241c62159efbd2bd89e"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\ai\\base.py",
+      "sha256": "3b6e26376ecdfa619467c5982b56c9c28ec4e7a0ee6b1171a2d764dd097925b9"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\ai\\envfile.py",
+      "sha256": "a288f50acd2099ad815965cfa79cf0c152216f2509bea5855e270b028c7b1471"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\ai\\models.py",
+      "sha256": "16eb8085252645a9b6db97e229537af869e982927af6c901493da929d38b58bb"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\ai\\providers\\__init__.py",
+      "sha256": "2230551f21c06c5d5137773f1b85136956dd4fa774a6633f572e8b00730e98ab"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\ai\\providers\\anthropic.py",
+      "sha256": "5bb24c1ab951d485391d85a4746a5c11f912830b55379ac9094cb5762b1f41d8"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\ai\\providers\\fake.py",
+      "sha256": "81cc0b3388937eb8a501ddfe31dde288d4dbf8b263c8ce78c84cea337f50c470"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\ai\\providers\\gemini.py",
+      "sha256": "3d06a3e22d6299d748a662c7be1b8a4dcc8c69b0a6ae6e72742286dc0dfa028c"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\ai\\providers\\openai_compat.py",
+      "sha256": "cc9a977c76f8bc3873bbdc6a60774507d7c2081422616615ac4e9fdae497a5ab"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\ai\\providers\\openai_responses.py",
+      "sha256": "542ecfb4f8dcec40b5442bb3308d211e29b56718a8202667edd8edea5fcb0aeb"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\ai\\scripts\\record.py",
+      "sha256": "9a487909966660fe1764421163a646a3bd5df29716210616d7c65de576d874b8"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\ai\\scripts\\replay.py",
+      "sha256": "a4e9044c74baeba6017bf86ba7d64e88dc8f6a9e23ba6926ab9a7f1dcff33fab"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\ai\\services.py",
+      "sha256": "552766e28ae410273e5a223c489da4f0207c437d30dfb324c2883acf477b9788"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\ai\\stream_assembler.py",
+      "sha256": "cf331269437fbee1c28699ea1aecffaab46a71e145c0db650f3667fa0e340411"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\ai\\transport.py",
+      "sha256": "155a0a748eccdde247ca66004195b375c72e8e05fb865940e824759f2664b1b6"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\ai\\types.py",
+      "sha256": "c281af437b775caebbd67b2c28a1f645941194482c707a8e146cac6b2ce3ce44"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\appcontainer.py",
+      "sha256": "a44e782ca016af7c03b34c724f6945140b863774229f394850f6b12846af4ed5"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\background.py",
+      "sha256": "4fc51c6c174ee3145ba63597064af8a1c00542be2d9582857c68af2b687f5d57"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\bus.py",
+      "sha256": "da88db7065ca5481a0c41bb4227c271aff551595d5eecda19f04ed4094c90a08"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\changes.py",
+      "sha256": "c75be5c7eefc43ec01d69a2c5d26bfa846f79e71eb2fd922c5818407a2c2cd15"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\cli.py",
+      "sha256": "1f10b183c68c73085a22b19fe955a40a05a6a7e01bfa8fca5b5d784d3f430bc1"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\completion.py",
+      "sha256": "209c4b580530b9ed43fce39004018de2e5102e06b1dc12811890aa8159d98f51"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\config.py",
+      "sha256": "5f0dfd01cb67a96d5fe2a73e809b1de04024bb936c3b7cb8045b98cb9ccb9d83"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\context.py",
+      "sha256": "a3a4d183f99e6cb4d4aaa198c3848a99a626762024a611e29f824dd96e43ca5d"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\execenv.py",
+      "sha256": "1ed5f28f630ba6e24ac8c60a257389f6cd781e4391a177e81d3a7214b9b6f9cc"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\extensions.py",
+      "sha256": "21e8a5deea9ccfa1129c12a7ef0740cf69b781d059cd29a2a23c165a96647a4c"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\history.py",
+      "sha256": "2bf2609b0f59d86bc850ef7b77fcbd9f29491790775b0596b6fc26c3342e98ee"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\mcp.py",
+      "sha256": "1690f951c6a2330041aeb89b0effa705c5ee65c60f853dba4278ad3cfc2a7e0a"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\memory_cli.py",
+      "sha256": "5742a8d9e31d2765e51ad13c7bbc30294f5b6517bc5186fc07a57073084c437d"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\memory_context.py",
+      "sha256": "695687d8374c4a02698742a925fa437f8698c0dd0988a5b6ca3f684bb11642a1"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\multiagent.py",
+      "sha256": "988f53354d25caad2df3fe45389756524a78ccbe1120a1a864ee61e697e30de6"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\oauth.py",
+      "sha256": "ddae05c3ceaaa28e5c271d93c9b27e2abd755f9353a0d6d09437927549ed2930"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\paths.py",
+      "sha256": "854a82d51d885b006938a285d89e66fe0a6150968a941294263c25f5bac56a97"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\permissions.py",
+      "sha256": "a4d641717b38b16fb0ef0e1be17764bf8b12e81c33c3a0ece35293da49386f6f"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\registry.py",
+      "sha256": "b4238ac592219ad137b31ca2754a4cc473b2f261988d2f5c747cca0d55fadc8f"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\render.py",
+      "sha256": "feabcb29f1d1c7939c133746a66aab696390b6e11f167f9ebdd30072d175c246"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\restricted.py",
+      "sha256": "d47b035fb05926fcf99404f56119af1966cbba09a1b0ef338bf2ecd032532ed5"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\retrieval.py",
+      "sha256": "9557e95365ac33259724c0163e74c7a76bafdd8504a8d4120c9c9be65b08215a"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\retry.py",
+      "sha256": "09fa8eef8c47f40d9dbe032f4f68dfcd0b7a86beb5876e6968e3668cc1d61156"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\sandbox.py",
+      "sha256": "259a14581166ac799c55844084954571ae938fb0ec50c624c81045312ea42b0a"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\schedule.py",
+      "sha256": "2c194c4ee71dbfba5bb9cd4da3102045e227cdc561b4163d0d736a9d462252d9"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\selector.py",
+      "sha256": "36da321d3b10377fdab1400f6269cc3d9b8bb50372ce2cc69aaeb24598222f82"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\session.py",
+      "sha256": "b96305e5e4134e38e81156a9fd5e2b47e9bd280a754cecc553d2b031d2770c86"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\tasks.py",
+      "sha256": "085542dd6e736e646a3e48fa04268cfd68ec77a754269ff002437f32ff215de6"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\tools\\background.py",
+      "sha256": "83f0f750db6377f5d9878fdc1afca7dcbf38507145a00ac9ea2edbf248f6fdae"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\tools\\codemode.py",
+      "sha256": "556c9261940f6dfea314b545eb809fe7d6e97961981ac9a4775c5f594a8737c2"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\tools\\codemode_harness.py",
+      "sha256": "d1e1f96868f1f5bc4c4b8b37c7a595e3eaccd981e201bb906efbaf7a3f0e2f1d"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\tools\\files.py",
+      "sha256": "b5efbdd081538cd2a0cdfb1459d7075e776fb3d34dd04e65a861baf62877a1e4"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\tools\\gitdiff.py",
+      "sha256": "b769d068c2b662276acaa680df76b9ca2e32541ac2a2eca4ff62d758c5abadb3"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\tools\\mcp_resources.py",
+      "sha256": "3127aaaa9225f63f54fdcca90c114cca24d89db4530c585a3cf782eff7a3db0b"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\tools\\memory.py",
+      "sha256": "cbce4fd7ab9458969cc6bf7a0ba76c56ca2ec866d67375ae0388b7196d113762"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\tools\\multiagent.py",
+      "sha256": "458fb41ac38a7dd02d32e1ab347d8fcd4c08d9dc61b5772185401665cb0ef82f"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\tools\\recall_history.py",
+      "sha256": "dd980d795ce99da2c611caecabb8a7bdc4d434d7ada493e66f84ccc2b30635cf"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\tools\\schedule.py",
+      "sha256": "45355edd748789ee90461e57106e9ff7c15396547be392f06028a1bdc87f0041"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\tools\\search.py",
+      "sha256": "5a2d8eef5dbb9283f2df83870bfd151f360dc10a70f17a30f71221edededa6c2"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\tools\\shell.py",
+      "sha256": "879b3b87831eac19a6a071289a0b0d97540709de2838eabb0d00fe8214189fd9"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\tools\\skill.py",
+      "sha256": "b60412bfe9400afb8da5794956be25e0eb6660c0ea66f79c281840f1314c4312"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\tools\\spill.py",
+      "sha256": "dc54dbc3307830b4f6050c5b9ec66004df51463e20cd71553ac93fce1aeeefc7"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\tools\\tasks.py",
+      "sha256": "d698f8e51d5090b31f36c438a2c1191c72e522a9ed69ca4232233fef7c68f1db"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\tools\\tool_search.py",
+      "sha256": "f2be0057ee3bb4c6b70c73d9874230a3210efd0175f81f50bc5ba71a4061a9a8"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\win32.py",
+      "sha256": "c8d47864946f46c273911c3dd4d053dc08cdb067b226a5eaab8adac238f53b79"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\coding\\workspace.py",
+      "sha256": "4bc000d50e3daf4d4e2c34506ee79882f67c19a3e4ecd37e7d5f2537e3c0052b"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\host\\serve.py",
+      "sha256": "da9c69ad6d3625ca729073174e2ee488c8905c978b9508f61053e914eec16f28"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\gradus\\host\\wire.py",
+      "sha256": "230a6e2416747fb73000bfb5d066577b59818ece95f54aebe8338d73e9440bec"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\__init__.py",
+      "sha256": "b3b93e6d6a72dd950bf54885eb524de14d6768c12e3d76b6dab4d70ea75a2cba"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\ai\\__init__.py",
+      "sha256": "baf4618675b2302a659fd23723c971b520d2dfea9dcb7443a0791a6ff3109f36"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\ai\\base.py",
+      "sha256": "3b6e26376ecdfa619467c5982b56c9c28ec4e7a0ee6b1171a2d764dd097925b9"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\ai\\embeddings.py",
+      "sha256": "aba7c3f8edacc681beaf6d0ea55088d1865bec8cd8148ade676f1f9036b06a89"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\ai\\providers\\__init__.py",
+      "sha256": "2230551f21c06c5d5137773f1b85136956dd4fa774a6633f572e8b00730e98ab"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\ai\\providers\\anthropic.py",
+      "sha256": "5bb24c1ab951d485391d85a4746a5c11f912830b55379ac9094cb5762b1f41d8"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\ai\\providers\\gemini.py",
+      "sha256": "3d06a3e22d6299d748a662c7be1b8a4dcc8c69b0a6ae6e72742286dc0dfa028c"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\ai\\providers\\openai_compat.py",
+      "sha256": "cc9a977c76f8bc3873bbdc6a60774507d7c2081422616615ac4e9fdae497a5ab"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\ai\\providers\\openai_responses.py",
+      "sha256": "542ecfb4f8dcec40b5442bb3308d211e29b56718a8202667edd8edea5fcb0aeb"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\ai\\stream_assembler.py",
+      "sha256": "cf331269437fbee1c28699ea1aecffaab46a71e145c0db650f3667fa0e340411"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\ai\\transport.py",
+      "sha256": "155a0a748eccdde247ca66004195b375c72e8e05fb865940e824759f2664b1b6"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\ai\\types.py",
+      "sha256": "c281af437b775caebbd67b2c28a1f645941194482c707a8e146cac6b2ce3ce44"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\bootstrap\\__init__.py",
+      "sha256": "b065977d239b87c515ad892c50766ef5d3f8414172d72b800bfe167043f3715a"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\bootstrap\\builder.py",
+      "sha256": "4482e3f6e9215683ba18f4c1ef98f5604f6d7d10cf0102efc2fc640255f3cd15"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\calibration\\__init__.py",
+      "sha256": "765680937ee0e931c3d6d092cebc68120fcec7330ef8fa7ed2c56b2bd18a0b87"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\calibration\\markdown.py",
+      "sha256": "e218047fff369c91a2b6289b79105348402953c725514aca8b821861200f45b0"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\core.py",
+      "sha256": "adfbffda7319212326b3e569284b268c6732772766b34a685f704e1ac275063f"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\domain\\__init__.py",
+      "sha256": "5c338b073799a6ad2a1554dc2f12eea1cb334538fefa2538d0c67c68d55b8fe0"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\domain\\errors.py",
+      "sha256": "9c12dd725a0ea1cfe63b22771443ebe684db7629cc09bb6bacea1c085b9a1143"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\domain\\lifecycle.py",
+      "sha256": "854f17e596c1fca0dcba6a83850d7ec56472ab6508c1a5a565f16f3e724b2d50"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\domain\\models.py",
+      "sha256": "bc8fb6bdaac3aa4fe3ffa2668194329992413b0b58f494048db1e4b5ad13d81c"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\dreaming\\__init__.py",
+      "sha256": "ec44e2b4a7b4ae5088f39300819e70f872a793c6b05aa3adcefe656f48732940"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\dreaming\\engine.py",
+      "sha256": "a6676b24c3ad5c8ad772bdc32a4e7567642e9c85e3e479238e9f4e7b0b91b9b1"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\dreaming\\provider.py",
+      "sha256": "d335b13ad2450b79d30c8ede07f41e7fb87d5484fdd398895cd391340b577781"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\dreaming\\scheduler.py",
+      "sha256": "da135e328acd6fa1eb08e2a0616afb7e63e1ebfc3bf37d6c86857d119a547320"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\dreaming\\scope.py",
+      "sha256": "8ddf29bbecdab19741a4e4904928005ff3b077d01cc9f3bd26936d4bfc52296d"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\dreaming\\service.py",
+      "sha256": "e0413f8ebdbeeed8a16f82c3def628d8874e9b9707ae64622c39b1c33ef91e38"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\dreaming\\stage_a.py",
+      "sha256": "358deee2760b8b47156e253ef57c703d7e12304ef6c883bf91d37afe3ec20fa1"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\dreaming\\stage_b.py",
+      "sha256": "d13f129b629bafbcb1ece0ae55e1a05ceb82550085f2f081fe2584bfcea1a73e"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\dreaming\\types.py",
+      "sha256": "e0ebb3188eb48323be31f0ae689d13100cb9d46ee5310931018a23ecf3c8ce25"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\evaluation\\__init__.py",
+      "sha256": "66238443473bfe775477421617974274eb17649b104fee5b780ba19d2248a644"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\evaluation\\runner.py",
+      "sha256": "0794ee44a3bad5c39202d24315777fbc050990748a36a895f95e1eb13ab722d4"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\guidance.py",
+      "sha256": "3bf7b30de93d356067a621e40ee3232f168cd82e7b760190a04dee9488127d70"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\index\\__init__.py",
+      "sha256": "20e1d4e96caa00a001e32f560ba6f8e4a73591ea075702470684340b95a751d6"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\index\\accessibility.py",
+      "sha256": "95a3c6afb7b00e789ac94c5a7401e8a8eef799e385c3f0c7f46ef784b4583f04"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\index\\builder.py",
+      "sha256": "bdeaa7ad1eac3f7ff8cdae6005db8e497811f0b1eac6a48ae1ef88401330ac96"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\index\\evidence.py",
+      "sha256": "7628237499183c0afd5b2963f51419c0070a92a6b08b8c836b56c5e412d71e64"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\index\\semantic.py",
+      "sha256": "0bcd8b56deefcd694dccd6eb38a88141df68ac3e5a4532efd27972cbc7877e54"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\retrieval\\__init__.py",
+      "sha256": "094c6ff3e33ee824bc1f9c915c369624947829a5343e0575d651a8590daee09f"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\retrieval\\policy.py",
+      "sha256": "747546eb5a4860a1023311bf85330c5a81d064c76385ef4d4ac03664ec71f886"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\retrieval\\query.py",
+      "sha256": "06a658bfbc73828a433bef964b311d3baa832390b322f96ea1e49e70f1e7cf8d"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\retrieval\\service.py",
+      "sha256": "5668f37f015803e0072af20af034fd8c424fdc64c63707c40db2900e3275617e"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\retrieval\\types.py",
+      "sha256": "75a1fbfb7e0193280ae5f151da393af6a191cabed6552081e5a209ad10f4da68"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\security.py",
+      "sha256": "d19a8b1c0346b12f99450c4d9885f14d47980eead6b1fa5b53bb53060fcd4e7a"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\storage\\__init__.py",
+      "sha256": "d5e237b423886ae1e7085fc0172c44ee08f71b1c7e583402577f004314c8d15d"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\storage\\dream_snapshot.py",
+      "sha256": "072cdea1d0163b083ee1983f93614b8c79ca3ff7516a1178d91f775080936283"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\storage\\evidence.py",
+      "sha256": "d377e71144fb555eb97ad196a59e3593b62ef5196834fd822a9830a4c73bc4fa"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\storage\\hashing.py",
+      "sha256": "61a7cd84353f443c8b9b5bdd1d4e293f1a4cee438524046a620d88d7fbf13e2f"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\storage\\locking.py",
+      "sha256": "c7d6ee36e2cad3d564695e6cffaf94d10d0fecc64a12138b41782063e0e44d16"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\storage\\store.py",
+      "sha256": "ce0cc7daaed3c9a0a10545512ca96d5933bc0ac31f7db80206e3be22fa46fdc9"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\storage\\workspace.py",
+      "sha256": "fcb24f88c70e091c171e9a471fbe975648628a6cc7bd714aad96fd29f5cf000c"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\usage.py",
+      "sha256": "6539eed6ad883ea43aa041107819b6528cd3340e39919adfc9cd59f9bcf603e9"
+    },
+    {
+      "path": "H:\\Desktop\\LLM learning\\AgentLearn\\Gradus\\mneme\\workspace_abi.py",
+      "sha256": "a79b8a6e34196486335edd2e5f139605f5fc619e1d8c9eaf649c28b5c3c354ce"
+    }
+  ],
+  "slices": [
+    {
+      "path": "H:\\bench\\memory-bench\\data\\longmemeval-v2\\slices\\gradus-text-m-full20-enterprise\\manifest.json",
+      "question_count": 20,
+      "question_ids": [
+        "025db8ef",
+        "109b334c",
+        "11cc7ac2",
+        "229675cd",
+        "2e90de97",
+        "3daef058",
+        "4df5e6b4",
+        "571b841c",
+        "58c34839",
+        "634973c3",
+        "6cb8ce37",
+        "73b6738b",
+        "89439d62",
+        "8b2a9dd3",
+        "9b34f55b",
+        "9c074855",
+        "aca57021",
+        "c3dbec17",
+        "eb3cfd03",
+        "f4b2b1fb"
+      ],
+      "sha256": "61d16bf547c61ffc660a5b3c757a8b75377362d0d2df15b00acb1bf8ddd11ace",
+      "trajectory_sha256": "0d0454712b8a9822279360f1e776d308c1574ca1c4c38c5f66c769861c3a9497"
+    },
+    {
+      "path": "H:\\bench\\memory-bench\\data\\longmemeval-v2\\slices\\gradus-text-m-full20-web\\manifest.json",
+      "question_count": 20,
+      "question_ids": [
+        "07fff330",
+        "0af83ccc",
+        "1e011eb5",
+        "21f3228c",
+        "25dc1d7d",
+        "2b1a8fc6",
+        "2c45ecbb",
+        "44c05e59",
+        "5387d23d",
+        "60f2b293",
+        "6652c337",
+        "674a6972",
+        "6a23675f",
+        "6cb662d7",
+        "73297783",
+        "97e1d977",
+        "a2a71197",
+        "b5a25676",
+        "d1d8cf9f",
+        "edb69441"
+      ],
+      "sha256": "94a0ef7c24036f7ca91bef82e55e2c00015ec0bdb2f8bc421da5f804bc46b98c",
+      "trajectory_sha256": "9b75b00b830e81e6c2c58151dfde09a5f0a658ca200d37420f41474ecf0bb19d"
+    }
+  ]
+}

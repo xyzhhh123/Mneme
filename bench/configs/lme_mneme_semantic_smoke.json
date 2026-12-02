@@ -1,0 +1,45 @@
+{
+  "memory_type": "mneme",
+  "memory_params": {
+    "max_context_chars": 12000,
+    "query_default_limit": 8,
+    "query_default_excerpt_chars": 300,
+    "dream_batch_size": 4,
+    "dream_max_input_chars": 60000,
+    "dream_max_output_tokens": 4096,
+    "dream_timeout_seconds": 180,
+    "embedding": {
+      "model": "text-embedding-v4",
+      "dimensions": 1024,
+      "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "api_key_env": "DASHSCOPE_API_KEY",
+      "batch_size": 2,
+      "timeout_seconds": 60
+    },
+    "retrieval_policy": {
+      "rrf_k": 60,
+      "element_followup_limit": 8,
+      "semantic_element_limit": 0,
+      "semantic_element_parent_limit": 8,
+      "semantic_element_document_limit": 128,
+      "element_global_fallback": true,
+      "neighbor_limit": 8,
+      "neighbor_distance": 1,
+      "group_by_session": false,
+      "semantic_query_timeout_seconds": 60,
+      "semantic_backfill_seconds": 60,
+      "semantic_backfill_max_documents": 10,
+      "semantic_max_documents": 10,
+      "semantic_max_chars_per_document": 500,
+      "semantic_max_vector_bytes": 67108864,
+      "semantic_embed_batch_size": 2,
+      "semantic_concurrency": 1,
+      "enabled_routes": [
+        "memory_fts",
+        "evidence_event_fts",
+        "evidence_element_fts",
+        "semantic_memory"
+      ]
+    }
+  }
+}

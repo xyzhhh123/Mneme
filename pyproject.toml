@@ -1,0 +1,47 @@
+[project]
+name = "mneme"
+version = "0.1.0"
+description = "Harness-neutral long-term memory for AI agents"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+keywords = [
+    "agent",
+    "memory",
+    "retrieval",
+    "evidence",
+    "sqlite",
+    "llm",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = [
+    "httpx>=0.28.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/xyzhhh123/Mneme"
+Repository = "https://github.com/xyzhhh123/Mneme"
+Issues = "https://github.com/xyzhhh123/Mneme/issues"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+namespaces = true
+include = ["mneme*"]
+exclude = ["mneme.tests*"]
+
+[dependency-groups]
+dev = ["pytest>=8.3"]
+
+[tool.pytest.ini_options]
+testpaths = ["mneme/tests", "bench/tests"]
+pythonpath = ["."]

@@ -1,0 +1,6 @@
+* text=auto eol=lf
+
+*.whl binary
+*.sqlite binary
+*.sqlite-shm binary
+*.sqlite-wal binary
