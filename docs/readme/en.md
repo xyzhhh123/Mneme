@@ -47,6 +47,77 @@ Host Harness -> Mneme Adapter -> Mneme public API
 Mneme -X-> Gradus or any concrete harness
 ```
 
+## Memory Lifecycle
+
+1. The host selects a stable global, project, or thread scope id.
+2. Session start builds a bounded Bootstrap from active, unexpired, verified notes.
+3. The host records user requests, agent turns, and tool results as append-only evidence.
+4. Queries route across memory and evidence and only return currently visible sources.
+5. Exact reads use line ranges, event indexes, and content hashes.
+6. Citations and retrieval/read events enter the usage ledger.
+7. On session completion the host calls `seal_session()` to rebuild evidence and queue Dreaming.
+8. Dreaming applies a generation-checked patch to notes, indexes, and later Bootstrap.
+
+## Data Layout
+
+```text
+<scope>/
+├── notes/ topics/ wiki/ playbooks/ inbox/   # editable Markdown
+├── MEMORY.md                                # compact navigation map
+├── evidence/sessions/                       # append-only source evidence
+├── archive/                                 # archived material
+└── .meta/
+    ├── memory.sqlite                        # metadata, lifecycle, FTS, usage
+    ├── scope.lock                           # one writer per scope
+    ├── revisions/<note-id>/000001.md        # note-body revisions
+    └── dream-jobs/                          # Dreaming leases and jobs
+```
+
+Markdown and evidence are durable reviewable data; SQLite indexes are rebuildable derivatives. Path resolution rejects absolute paths, `..`, backslashes, and symlink escapes.
+
+## Retrieval Pipeline
+
+| Route | Searches | Main use |
+| --- | --- | --- |
+| `memory_fts` | Markdown memory units | Path, heading, and body lexical search |
+| `evidence_event_fts` | Raw evidence events | Recover complete session and tool output |
+| `evidence_element_fts` | Accessibility/structured elements | Pages, controls, and atomic facts |
+| `semantic_memory` | Memory vectors | Synonym and semantic recall |
+| `semantic_evidence` | Evidence-event vectors | Semantic event recall |
+| `semantic_element` | Element vectors | Fine-grained UI and structured recall |
+
+Route budgets bound candidates, and lexical plus semantic rankings are fused with RRF. Default filters remove inactive, expired, and changed-unverified records; semantic failures produce diagnostics without blocking lexical retrieval. Each `SearchHit` retains route contributions for explainability.
+
+## Dreaming Transactions
+
+Dreaming has two stages:
+
+1. Stage A reads one session's evidence and proposes a memory patch.
+2. Stage B validates base generation, note revisions, evidence refs, and lifecycle.
+3. The engine takes a scope lock, snapshots state, and applies creates, updates, supersessions, and deletes in one transaction.
+4. Committed changes rebuild affected indexes; generation changes invalidate old Bootstrap and caches.
+5. A per-scope lease prevents double workers; timeouts and crashes turn running jobs into repairs instead of replaying stale patches.
+
+The model proposes candidates. Deterministic code owns transitions, conflict checks, and final commits.
+
+## Harness Contract
+
+- Provide a stable, reproducible `scope_id` for each memory boundary.
+- Capture user request, turn, tool result, agent completion, and error evidence.
+- Inject Bootstrap as low-authority background that cannot override current instructions.
+- Expose search, list, read, remember, and forget tools; the host owns write/delete approval.
+- Parse `<mneme-memory-citation>`, record usage, and remove the block from user-visible output.
+- Call `seal_session()` when a session completes; a background worker drains Dreaming.
+- Log route diagnostics, omitted notes, semantic degradation, and generation conflicts.
+
+## Security Boundaries
+
+- Workspace paths stay inside one scope; symlinks, `.meta`, and evidence writes are rejected.
+- Persistent text is scanned for API keys, private keys, JWTs, email addresses, and common prompt injection.
+- Deletion commits lifecycle state before removing body files; old citations and caches cannot keep returning content.
+- Sandboxing, permissions, and tool approval remain harness responsibilities; Mneme does not replace them.
+- `MnemeCore.export()`, lifecycle audit, revisions, and Dreaming snapshots provide inspection and recovery.
+
 ## Why Mneme
 
 ### Evidence before belief

@@ -47,6 +47,77 @@ Host Harness -> Mneme Adapter -> Mneme public API
 Mneme -X-> Gradus or any concrete harness
 ```
 
+## メモリのライフサイクル
+
+1. ホストは global、project、thread のいずれかで安定した scope id を選びます。
+2. セッション開始時に active、未期限切れ、検証済みの note から有界 Bootstrap を構築します。
+3. ホストはユーザー要求、Agent ターン、ツール結果を append-only evidence として記録します。
+4. 検索は memory と evidence を横断し、現在表示可能な source だけを返します。
+5. 正確な読み取りには行範囲、event index、content hash を使います。
+6. citation と検索/読み取りイベントは usage ledger に記録されます。
+7. セッション終了時に `seal_session()` を呼び、evidence を再構築して Dreaming を enqueue します。
+8. Dreaming は generation 検証済み patch を note、index、Bootstrap に適用します。
+
+## データレイアウト
+
+```text
+<scope>/
+├── notes/ topics/ wiki/ playbooks/ inbox/   # editable Markdown
+├── MEMORY.md                                # compact navigation map
+├── evidence/sessions/                       # append-only source evidence
+├── archive/                                 # archived material
+└── .meta/
+    ├── memory.sqlite                        # metadata, lifecycle, FTS, usage
+    ├── scope.lock                           # one writer per scope
+    ├── revisions/<note-id>/000001.md        # note-body revisions
+    └── dream-jobs/                          # Dreaming leases and jobs
+```
+
+Markdown と evidence は監査可能な永続データで、SQLite index は再構築可能な派生物です。絶対パス、`..`、backslash、symlink escape は拒否されます。
+
+## 検索パイプライン
+
+| Route | 検索対象 | 主な用途 |
+| --- | --- | --- |
+| `memory_fts` | Markdown memory units | path、heading、本文の lexical 検索 |
+| `evidence_event_fts` | raw evidence event | 完全な session と tool output の復元 |
+| `evidence_element_fts` | accessibility/structured element | page、control、atomic fact |
+| `semantic_memory` | memory vector | 同義語と意味検索 |
+| `semantic_evidence` | evidence event vector | semantic event recall |
+| `semantic_element` | element vector | 細粒度 UI と構造化 recall |
+
+route budget が候補数を制限し、lexical と semantic の順位を RRF で融合します。inactive、expired、変更後に未検証の record は除外され、semantic failure は diagnostic のみを返して lexical route を止めません。各 `SearchHit` は説明用の route contribution を保持します。
+
+## Dreaming トランザクション
+
+Dreaming は二段階です。
+
+1. Stage A が session evidence を読み、memory patch を提案します。
+2. Stage B が base generation、note revision、evidence ref、lifecycle を検証します。
+3. engine は scope lock と snapshot の下で create、update、supersede、delete を単一 transaction で適用します。
+4. commit 後に影響 index を再構築し、generation 変更で古い Bootstrap と cache を無効化します。
+5. per-scope lease が二重 worker を防ぎ、timeout/crash は stale patch の再適用ではなく repair に移します。
+
+モデルは候補だけを提案し、状態遷移、競合検査、最終 commit は決定的なコードが担当します。
+
+## Harness 契約
+
+- 各 memory boundary に安定して再現可能な `scope_id` を渡します。
+- user request、turn、tool result、agent completion、error evidence を記録します。
+- Bootstrap を低権威の背景として注入し、現在の指示を上書きさせません。
+- search、list、read、remember、forget tool を公開し、write/delete の承認は host が担当します。
+- `<mneme-memory-citation>` を解析して usage を記録し、ユーザー表示から block を除去します。
+- session 完了時に `seal_session()` を呼び、background worker が Dreaming を drain します。
+- route diagnostics、omitted notes、semantic degradation、generation conflict を log に残します。
+
+## セキュリティ境界
+
+- workspace path は一つの scope 内に制限し、symlink、`.meta`、evidence 書き込みを拒否します。
+- 永続化テキストは API key、private key、JWT、メール、一般的な prompt injection を scan します。
+- 削除は lifecycle state を先に commit し、古い citation や cache から本文を返せないようにします。
+- sandbox、permission、tool approval は Harness の責務で、Mneme は置き換えません。
+- `MnemeCore.export()`、lifecycle audit、revision、Dreaming snapshot が監査と復旧を支えます。
+
 ## なぜ Mneme か
 
 ### 結論より先に証拠

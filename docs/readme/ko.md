@@ -47,6 +47,77 @@ Host Harness -> Mneme Adapter -> Mneme public API
 Mneme -X-> Gradus or any concrete harness
 ```
 
+## 메모리 라이프사이클
+
+1. 호스트는 global, project, thread 중 하나에서 안정적인 scope id를 선택합니다.
+2. 세션 시작 시 active, 만료되지 않았고 검증된 note로 제한된 Bootstrap을 만듭니다.
+3. 호스트는 사용자 요청, Agent 턴, 도구 결과를 append-only evidence로 기록합니다.
+4. 검색은 memory와 evidence를 라우팅하며 현재 보이는 source만 반환합니다.
+5. 정확한 읽기는 line range, event index, content hash를 사용합니다.
+6. citation과 검색/읽기 이벤트는 usage ledger에 기록됩니다.
+7. 세션 완료 시 `seal_session()`이 evidence를 재구축하고 Dreaming을 enqueue합니다.
+8. Dreaming은 generation 검사를 통과한 patch를 note, index, Bootstrap에 적용합니다.
+
+## 데이터 레이아웃
+
+```text
+<scope>/
+├── notes/ topics/ wiki/ playbooks/ inbox/   # editable Markdown
+├── MEMORY.md                                # compact navigation map
+├── evidence/sessions/                       # append-only source evidence
+├── archive/                                 # archived material
+└── .meta/
+    ├── memory.sqlite                        # metadata, lifecycle, FTS, usage
+    ├── scope.lock                           # one writer per scope
+    ├── revisions/<note-id>/000001.md        # note-body revisions
+    └── dream-jobs/                          # Dreaming leases and jobs
+```
+
+Markdown과 evidence는 감사 가능한 영구 데이터이고 SQLite index는 재구축 가능한 파생물입니다. 절대 경로, `..`, backslash, symlink escape는 거부됩니다.
+
+## 검색 파이프라인
+
+| Route | 검색 대상 | 주요 용도 |
+| --- | --- | --- |
+| `memory_fts` | Markdown memory units | path, heading, 본문 lexical 검색 |
+| `evidence_event_fts` | raw evidence event | 전체 session과 tool output 복원 |
+| `evidence_element_fts` | accessibility/structured element | page, control, atomic fact |
+| `semantic_memory` | memory vector | 동의어와 의미 검색 |
+| `semantic_evidence` | evidence event vector | semantic event recall |
+| `semantic_element` | element vector | 세밀한 UI와 구조화 recall |
+
+route budget이 후보 수를 제한하고 lexical과 semantic 순위를 RRF로 융합합니다. inactive, expired, 변경 후 미검증 record는 제외되며 semantic failure는 diagnostic만 남기고 lexical route를 막지 않습니다. 각 `SearchHit`는 설명 가능한 route contribution을 유지합니다.
+
+## Dreaming 트랜잭션
+
+Dreaming은 두 단계입니다.
+
+1. Stage A가 session evidence를 읽고 memory patch를 제안합니다.
+2. Stage B가 base generation, note revision, evidence ref, lifecycle을 검증합니다.
+3. engine은 scope lock과 snapshot 아래에서 create, update, supersede, delete를 하나의 transaction으로 적용합니다.
+4. commit 후 영향받은 index를 재구축하고 generation 변경으로 오래된 Bootstrap과 cache를 무효화합니다.
+5. per-scope lease가 중복 worker를 막고 timeout/crash는 stale patch 재적용 대신 repair로 전환합니다.
+
+모델은 후보만 제안하며 상태 전이, 충돌 검사, 최종 commit은 결정적 코드가 담당합니다.
+
+## Harness 계약
+
+- 각 memory boundary에 안정적이고 재현 가능한 `scope_id`를 제공합니다.
+- user request, turn, tool result, agent completion, error evidence를 기록합니다.
+- Bootstrap을 낮은 권위의 배경으로 주입하고 현재 지시를 덮어쓰지 못하게 합니다.
+- search, list, read, remember, forget 도구를 노출하고 write/delete 승인은 host가 담당합니다.
+- `<mneme-memory-citation>`을 파싱해 usage를 기록하고 사용자 출력에서 block을 제거합니다.
+- session 완료 시 `seal_session()`을 호출하고 background worker가 Dreaming을 drain합니다.
+- route diagnostics, omitted notes, semantic degradation, generation conflict를 log에 남깁니다.
+
+## 보안 경계
+
+- workspace path는 하나의 scope 안으로 제한하고 symlink, `.meta`, evidence 쓰기를 거부합니다.
+- 영구 텍스트는 API key, private key, JWT, 이메일, 일반 prompt injection을 scan합니다.
+- 삭제는 lifecycle state를 먼저 commit하여 오래된 citation과 cache가 본문을 반환하지 못하게 합니다.
+- sandbox, permission, tool approval은 Harness 책임이며 Mneme가 대체하지 않습니다.
+- `MnemeCore.export()`, lifecycle audit, revision, Dreaming snapshot이 감사와 복구를 지원합니다.
+
 ## 왜 Mneme인가
 
 ### 결론보다 증거 먼저

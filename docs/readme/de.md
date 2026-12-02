@@ -47,6 +47,77 @@ Host Harness -> Mneme Adapter -> Mneme public API
 Mneme -X-> Gradus or any concrete harness
 ```
 
+## Lifecycle des Gedächtnisses
+
+1. Der Host wählt eine stabile Scope-ID für global, Projekt oder Thread.
+2. Beim Sessionstart baut Mneme einen begrenzten Bootstrap aus aktiven, nicht abgelaufenen und verifizierten Notizen.
+3. Der Host speichert Anfragen, Agent-Turns und Tool-Ergebnisse als append-only Evidence.
+4. Abfragen routen zwischen Memory und Evidence und liefern nur sichtbare Quellen.
+5. Exakte Reads nutzen Zeilenbereiche, Event-Index und Content-Hash.
+6. Citations sowie Retrieval- und Read-Events gelangen in das Usage-Ledger.
+7. Bei Sessionende ruft der Host `seal_session()` auf, um Evidence neu zu bauen und Dreaming einzureihen.
+8. Dreaming wendet einen generation-geprüften Patch auf Notizen, Indexe und Bootstrap an.
+
+## Datenlayout
+
+```text
+<scope>/
+├── notes/ topics/ wiki/ playbooks/ inbox/   # editable Markdown
+├── MEMORY.md                                # compact navigation map
+├── evidence/sessions/                       # append-only source evidence
+├── archive/                                 # archived material
+└── .meta/
+    ├── memory.sqlite                        # metadata, lifecycle, FTS, usage
+    ├── scope.lock                           # one writer per scope
+    ├── revisions/<note-id>/000001.md        # note-body revisions
+    └── dream-jobs/                          # Dreaming leases and jobs
+```
+
+Markdown und Evidence sind dauerhafte auditierbare Daten; SQLite-Indizes sind wiederaufbaubare Ableitungen. Absolute Pfade, `..`, Backslashes und Symlink-Escapes werden abgelehnt.
+
+## Retrieval-Pipeline
+
+| Route | Sucht | Hauptnutzung |
+| --- | --- | --- |
+| `memory_fts` | Markdown-Memory-Units | Lexikalische Suche nach Pfad, Überschrift und Text |
+| `evidence_event_fts` | Roh-Evidence-Events | Vollständige Session- und Tool-Ausgaben wiederherstellen |
+| `evidence_element_fts` | Accessibility-/Strukturelemente | Seiten, Controls und atomare Fakten |
+| `semantic_memory` | Memory-Vektoren | Semantischer und synonymbasierter Recall |
+| `semantic_evidence` | Evidence-Event-Vektoren | Semantischer Event-Recall |
+| `semantic_element` | Element-Vektoren | Feingranularer UI- und Struktur-Recall |
+
+Route-Budgets begrenzen Kandidaten; lexikalische und semantische Rankings werden per RRF fusioniert. Filter entfernen inaktive, abgelaufene und geänderte-unverifizierte Datensätze; semantische Fehler erzeugen Diagnostik ohne den lexikalischen Pfad zu blockieren. Jeder `SearchHit` behält seine Route-Beiträge.
+
+## Dreaming-Transaktionen
+
+Dreaming hat zwei Stufen:
+
+1. Stage A liest Evidence einer Session und schlägt einen Memory-Patch vor.
+2. Stage B prüft Base Generation, Revisionen, Evidence-Refs und Lifecycle.
+3. Die Engine nimmt einen Scope-Lock, erstellt einen Snapshot und wendet Creates, Updates, Supersessions und Deletes in einer Transaktion an.
+4. Nach dem Commit werden betroffene Indizes neu gebaut; Generation-Änderungen invalidieren alten Bootstrap und Caches.
+5. Ein Lease pro Scope verhindert doppelte Worker; Timeout oder Crash überführt laufende Jobs in Reparatur statt alte Patches erneut anzuwenden.
+
+Das Modell schlägt Kandidaten vor. Deterministischer Code kontrolliert Übergänge, Konflikte und den finalen Commit.
+
+## Harness-Vertrag
+
+- Für jede Memory-Grenze eine stabile, reproduzierbare `scope_id` bereitstellen.
+- User Request, Turn, Tool Result, Agent Completion und Error Evidence erfassen.
+- Bootstrap als Hintergrund mit niedriger Autorität injizieren, der aktuelle Anweisungen nicht ersetzt.
+- Search, List, Read, Remember und Forget bereitstellen; Write/Delete-Freigabe bleibt beim Host.
+- `<mneme-memory-citation>` parsen, Usage erfassen und den Block aus sichtbarer Ausgabe entfernen.
+- Am Sessionende `seal_session()` aufrufen; ein Background-Worker drainiert Dreaming.
+- Route Diagnostics, ausgelassene Notizen, semantische Degradation und Generation-Konflikte protokollieren.
+
+## Sicherheitsgrenzen
+
+- Workspace-Pfade bleiben in einem Scope; Symlinks, `.meta` und Evidence-Schreibzugriffe werden abgelehnt.
+- Persistenter Text wird auf API Keys, private Keys, JWTs, E-Mails und übliche Prompt-Injection geprüft.
+- Löschen committet zuerst den Lifecycle; alte Citations und Caches können keinen Inhalt mehr liefern.
+- Sandbox, Berechtigungen und Tool-Freigaben bleiben Harness-Aufgaben; Mneme ersetzt sie nicht.
+- `MnemeCore.export()`, Lifecycle-Audit, Revisionen und Dreaming-Snapshots unterstützen Prüfung und Recovery.
+
 ## Warum Mneme
 
 ### Evidenz vor Annahme

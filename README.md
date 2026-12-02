@@ -47,6 +47,77 @@ Host Harness -> Mneme Adapter -> Mneme 公共 API
 Mneme -X-> Gradus 或任何具体 Harness
 ```
 
+## 一次记忆的生命周期
+
+1. 宿主按 global、project 或 thread 选择稳定的 scope id。
+2. 会话开始时，Mneme 从 active、未过期且已验证的笔记构建有界 Bootstrap。
+3. 宿主把用户请求、Agent 轮次和工具结果写成 append-only evidence。
+4. 查询时，Mneme 在 memory 与 evidence 之间做路由检索，只返回当前可见的来源。
+5. 模型需要精确内容时，通过行号、event index 和 content hash 读取原文。
+6. citation 与检索/读取记录进入 usage ledger。
+7. session 结束后，宿主调用 `seal_session()` 重建 evidence index 并排队 Dreaming。
+8. Dreaming 在 generation 保护下生成 patch，更新笔记、索引和 Bootstrap。
+
+## 数据布局
+
+```text
+<scope>/
+├── notes/ topics/ wiki/ playbooks/ inbox/   # 可编辑 Markdown
+├── MEMORY.md                                # 小型导航地图
+├── evidence/sessions/                       # append-only 源证据
+├── archive/                                 # 归档内容
+└── .meta/
+    ├── memory.sqlite                        # 元数据、生命周期、FTS、usage
+    ├── scope.lock                           # 单 scope 写锁
+    ├── revisions/<note-id>/000001.md        # 正文修订
+    └── dream-jobs/                          # Dreaming lease 与 job 状态
+```
+
+Markdown 与 evidence 是可审查的持久数据；SQLite 索引是可重建派生物。路径解析会拒绝绝对路径、`..`、反斜杠和 symlink 越界。
+
+## 检索管线
+
+| Route | 搜索对象 | 主要用途 |
+| --- | --- | --- |
+| `memory_fts` | Markdown memory units | 路径、标题、正文词法检索 |
+| `evidence_event_fts` | 原始 evidence event | 找回完整会话与工具输出 |
+| `evidence_element_fts` | 可访问性/结构化 element | 页面、控件和原子事实 |
+| `semantic_memory` | memory 向量 | 同义与语义召回 |
+| `semantic_evidence` | evidence event 向量 | 语义事件召回 |
+| `semantic_element` | element 向量 | 细粒度界面与结构化召回 |
+
+候选集由 route budget 控制，lexical 与 semantic 排名使用 RRF 融合。默认过滤 inactive、expired 和正文 hash 已变化的未验证记录；semantic provider 失败只产生诊断，不阻断 lexical 主链路。最终的 `SearchHit` 保留 route contribution，便于解释为什么返回它。
+
+## Dreaming 事务
+
+Dreaming 分为 Stage A 和 Stage B：
+
+1. Stage A 读取一个 session 的 evidence，生成候选记忆 patch。
+2. Stage B 校验 base generation、note revision、evidence ref 和生命周期。
+3. 引擎在 scope lock 下生成 snapshot，并以单事务应用新增、更新、替代和删除。
+4. 提交后重建受影响索引；generation 变化使旧 Bootstrap 和缓存失效。
+5. 调度器使用 per-scope lease；超时或崩溃会把 running job 转为 repair，而不是重复应用旧 patch。
+
+模型只负责提出候选，状态转换、冲突检查和最终提交由确定性代码完成。
+
+## Harness 接入契约
+
+- 为每个记忆边界提供稳定、可复现的 `scope_id`。
+- 捕获至少 user request、turn、tool result、agent completion 和 error evidence。
+- 将 Bootstrap 标记为低权威背景，不能覆盖当前系统与用户指令。
+- 给模型暴露 search、list、read、remember 和 forget 工具；写入与删除由宿主审批。
+- 查询后解析 `<mneme-memory-citation>`，记录 citation，再从用户可见输出中移除。
+- 会话完成时调用 `seal_session()`；后台 worker 负责 Dreaming drain。
+- 把 route diagnostics、omitted notes、语义降级和 generation conflict 写入宿主日志。
+
+## 安全边界
+
+- 所有 workspace 路径都限制在一个 scope 内，并拒绝 symlink、`.meta` 和 evidence 写入。
+- 持久化正文会扫描 API key、私钥、JWT、邮箱和常见 prompt injection。
+- 删除先提交生命周期状态，再移除正文；旧 citation 与缓存不能继续返回内容。
+- 权限、沙箱和工具审批属于 Harness；Mneme 不替代它们。
+- `MnemeCore.export()`、lifecycle audit、revision 和 Dreaming snapshot 提供审计与恢复入口。
+
 ## 为什么是 Mneme
 
 ### 先证据，后结论
