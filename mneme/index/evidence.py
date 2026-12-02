@@ -313,6 +313,17 @@ class EvidenceIndex:
         finally:
             connection.close()
 
+    def document(self, source_id: str) -> EvidenceDocument | None:
+        connection = self._connect()
+        try:
+            row = connection.execute(
+                "SELECT * FROM evidence_documents WHERE source_id = ?",
+                (source_id,),
+            ).fetchone()
+            return _document_from_row(row) if row is not None else None
+        finally:
+            connection.close()
+
     def _read_file(self, path: Path) -> tuple[EvidenceDocument, ...]:
         session_id = path.stem
         documents: list[EvidenceDocument] = []

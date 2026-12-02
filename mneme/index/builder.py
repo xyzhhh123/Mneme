@@ -94,6 +94,14 @@ class IndexStats:
     indexed_at: datetime
 
 
+@dataclass(frozen=True, slots=True)
+class MemoryRelation:
+    source_note_id: str
+    target_note_id: str
+    kind: str
+    label: str = ""
+
+
 class MemoryIndex:
     """Concrete structural index stored beside the scope metadata."""
 
@@ -217,6 +225,17 @@ class MemoryIndex:
                     (note_id,),
                 ).fetchall()
             return tuple(_unit_from_row(row) for row in rows)
+        finally:
+            connection.close()
+
+    def unit(self, unit_id: str) -> IndexedUnit | None:
+        connection = self._connect()
+        try:
+            row = connection.execute(
+                "SELECT * FROM index_units WHERE unit_id = ?",
+                (unit_id,),
+            ).fetchone()
+            return _unit_from_row(row) if row is not None else None
         finally:
             connection.close()
 
@@ -469,6 +488,54 @@ class MemoryIndex:
                     "WHERE target_note_id = ? ORDER BY source_note_id, label",
                     (note_id,),
                 )
+            )
+        finally:
+            connection.close()
+
+    def graph_relations(
+        self,
+        note_ids: tuple[str, ...],
+        *,
+        limit: int,
+    ) -> tuple[MemoryRelation, ...]:
+        if not note_ids:
+            return ()
+        if any(not isinstance(note_id, str) or not note_id for note_id in note_ids):
+            raise InvalidRecordError("graph note ids must be non-empty strings")
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise InvalidRecordError("graph relation limit must be positive")
+        placeholders = ",".join("?" for _ in note_ids)
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                "SELECT source_note_id, target_note_id, "
+                "'link' AS kind, label "
+                "FROM note_links "
+                f"WHERE source_note_id IN ({placeholders}) "
+                "AND target_note_id IS NOT NULL "
+                "UNION ALL "
+                "SELECT target_note_id AS source_note_id, "
+                "source_note_id AS target_note_id, "
+                "'backlink' AS kind, label "
+                "FROM note_links "
+                f"WHERE target_note_id IN ({placeholders}) "
+                "UNION ALL "
+                "SELECT id AS source_note_id, superseded_by AS target_note_id, "
+                "'superseded_by' AS kind, '' AS label "
+                "FROM records "
+                f"WHERE id IN ({placeholders}) "
+                "AND superseded_by IS NOT NULL "
+                "ORDER BY source_note_id, kind, target_note_id, label LIMIT ?",
+                (*note_ids, *note_ids, *note_ids, limit),
+            ).fetchall()
+            return tuple(
+                MemoryRelation(
+                    source_note_id=row["source_note_id"],
+                    target_note_id=row["target_note_id"],
+                    kind=row["kind"],
+                    label=row["label"],
+                )
+                for row in rows
             )
         finally:
             connection.close()

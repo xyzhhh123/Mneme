@@ -13,17 +13,32 @@ from datetime import datetime, timezone
 from ..domain import (
     EvidenceRef,
     InvalidRecordError,
+    MemoryRecord,
     MemoryState,
     RecordNotFound,
     is_default_visible,
 )
 from ..ai.embeddings import EmbeddingUnavailable
-from ..index import EvidenceIndex, MemoryIndex, SemanticIndex
+from ..index import (
+    AccessibilityElement,
+    EvidenceDocument,
+    EvidenceIndex,
+    IndexedUnit,
+    MemoryIndex,
+    MemoryRelation,
+    SemanticIndex,
+)
 from ..storage import EvidenceLog, MemoryStore
 from ..storage.hashing import sha256_text
 from ..storage.locking import exclusive_lock
 from .query import build_fts_query, make_excerpt, query_terms
 from .policy import RetrievalPolicy
+from .rerank import (
+    CandidateReranker,
+    RerankCandidate,
+    SemanticCandidateReranker,
+    apply_rerank_scores,
+)
 from .types import (
     ReadResult,
     RouteDiagnostic,
@@ -48,6 +63,7 @@ class RetrievalService:
         semantic_index: SemanticIndex | None = None,
         policy: RetrievalPolicy | None = None,
         clock: Callable[[], datetime] | None = None,
+        reranker: CandidateReranker | None = None,
     ) -> None:
         self.store = store
         self.index = index
@@ -55,6 +71,9 @@ class RetrievalService:
         self.semantic_index = semantic_index
         self.policy = policy or RetrievalPolicy()
         self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self.reranker = reranker
+        if self.reranker is None and semantic_index is not None:
+            self.reranker = SemanticCandidateReranker(semantic_index)
 
     def search(self, request: SearchRequest) -> SearchResults:
         with exclusive_lock(self.store.workspace.lock_path):
@@ -252,7 +271,30 @@ class RetrievalService:
             if self.policy.route_enabled("semantic_memory")
             else ((), ())
         )
-        fused = self._fuse_ranked_hits((lexical, semantic))
+        recent, temporal_diagnostics = self._temporal_hits(
+            request,
+            route="memory_recent",
+            match_query=match_query,
+            now=now,
+        )
+        base_groups = (lexical, semantic, recent)
+        coarse = self._fuse_ranked_hits(base_groups)
+        hierarchy, hierarchy_diagnostics = self._memory_hierarchy_hits(
+            coarse,
+            request,
+            now=now,
+        )
+        graph, graph_diagnostics = self._memory_graph_hits(
+            coarse,
+            request,
+            now=now,
+        )
+        fused = (
+            self._fuse_ranked_hits((*base_groups, hierarchy, graph))
+            if hierarchy or graph
+            else coarse
+        )
+        fused, rerank_diagnostics = self._rerank_if_enabled(fused, request)
         fused = _select_hits(fused, request)
         fused = self._append_neighbors(fused, request, now=now)
         hits, next_cursor = _page(fused, request)
@@ -263,6 +305,251 @@ class RetrievalService:
                 candidate_count=len(lexical),
             ),
             *diagnostics,
+            *temporal_diagnostics,
+            *hierarchy_diagnostics,
+            *graph_diagnostics,
+            *rerank_diagnostics,
+        )
+
+    def _memory_hierarchy_hits(
+        self,
+        coarse: tuple[SearchHit, ...],
+        request: SearchRequest,
+        *,
+        now: datetime,
+    ) -> tuple[tuple[SearchHit, ...], tuple[RouteDiagnostic, ...]]:
+        if (
+            not self.policy.hierarchy_enabled
+            or not self.policy.route_enabled("memory_hierarchy")
+        ):
+            return (), ()
+        limit = self.policy.budget_for(
+            "memory_hierarchy",
+            self.policy.hierarchy_route_limit,
+        )
+        ranked: list[
+            tuple[
+                int,
+                int,
+                int,
+                SearchHit,
+                IndexedUnit,
+                MemoryRecord,
+                str,
+                float,
+            ]
+        ] = []
+        for seed_order, seed in enumerate(self._memory_relation_seeds(coarse, request)):
+            if not seed.heading_path or seed.note_id is None:
+                continue
+            record = self.store.get(seed.note_id)
+            if record is None or not is_default_visible(record, now=now):
+                continue
+            for unit in self.index.units(seed.note_id):
+                relation = _heading_relation(
+                    seed.heading_path,
+                    unit.heading_path,
+                    depth=self.policy.hierarchy_depth,
+                )
+                if relation is None:
+                    continue
+                relation_kind, priority, score = relation
+                ranked.append(
+                    (
+                        seed_order,
+                        priority,
+                        abs(unit.line_start - (seed.line_start or 0)),
+                        seed,
+                        unit,
+                        record,
+                        relation_kind,
+                        score,
+                    )
+                )
+        ranked.sort(
+            key=lambda item: (
+                item[0],
+                item[1],
+                item[2],
+                item[4].line_start,
+                item[4].unit_id,
+            )
+        )
+
+        seen: set[tuple[str, str]] = set()
+        hits: list[SearchHit] = []
+        for _, _, _, seed, unit, record, relation_kind, score in ranked:
+            key = ("memory", f"{unit.note_id}:{unit.line_start}-{unit.line_end}")
+            if key in seen:
+                continue
+            seen.add(key)
+            hits.append(
+                self._memory_unit_hit(
+                    unit,
+                    record,
+                    request,
+                    route="memory_hierarchy",
+                    rank=len(hits) + 1,
+                    score=score,
+                    related_to=seed.source_id,
+                    relation_kind=relation_kind,
+                )
+            )
+            if len(hits) >= limit:
+                break
+        return tuple(hits), (
+            RouteDiagnostic(
+                route="memory_hierarchy",
+                status="ok" if hits else "empty",
+                candidate_count=len(hits),
+            ),
+        )
+
+    def _memory_graph_hits(
+        self,
+        coarse: tuple[SearchHit, ...],
+        request: SearchRequest,
+        *,
+        now: datetime,
+    ) -> tuple[tuple[SearchHit, ...], tuple[RouteDiagnostic, ...]]:
+        if (
+            not self.policy.graph_enabled
+            or not self.policy.route_enabled("memory_graph")
+        ):
+            return (), ()
+        limit = self.policy.budget_for(
+            "memory_graph",
+            self.policy.graph_route_limit,
+        )
+        seeds = self._memory_relation_seeds(coarse, request)
+        seed_by_note: dict[str, SearchHit] = {}
+        for seed in seeds:
+            if seed.note_id is not None:
+                seed_by_note.setdefault(seed.note_id, seed)
+        if not seed_by_note:
+            return (), (
+                RouteDiagnostic(
+                    route="memory_graph",
+                    status="empty",
+                    candidate_count=0,
+                ),
+            )
+        relations = self.index.graph_relations(
+            tuple(seed_by_note),
+            limit=max(limit * 4, limit),
+        )
+        seen_relations: set[tuple[str, str, str]] = set()
+        seen_units: set[tuple[str, str]] = set()
+        hits: list[SearchHit] = []
+        for relation in relations:
+            relation_key = (
+                relation.source_note_id,
+                relation.target_note_id,
+                relation.kind,
+            )
+            if relation_key in seen_relations:
+                continue
+            seen_relations.add(relation_key)
+            if relation.target_note_id == relation.source_note_id:
+                continue
+            record = self.store.get(relation.target_note_id)
+            if record is None or not is_default_visible(record, now=now):
+                continue
+            seed = seed_by_note.get(relation.source_note_id)
+            if seed is None:
+                continue
+            for unit in self.index.units(relation.target_note_id):
+                unit_key = (
+                    unit.note_id,
+                    f"{unit.line_start}-{unit.line_end}",
+                )
+                if unit_key in seen_units:
+                    continue
+                seen_units.add(unit_key)
+                hits.append(
+                    self._memory_unit_hit(
+                        unit,
+                        record,
+                        request,
+                        route="memory_graph",
+                        rank=len(hits) + 1,
+                        score=_relation_score(relation),
+                        related_to=seed.source_id,
+                        relation_kind=relation.kind,
+                    )
+                )
+                if len(hits) >= limit:
+                    break
+            if len(hits) >= limit:
+                break
+        return tuple(hits), (
+            RouteDiagnostic(
+                route="memory_graph",
+                status="ok" if hits else "empty",
+                candidate_count=len(hits),
+            ),
+        )
+
+    def _memory_relation_seeds(
+        self,
+        coarse: tuple[SearchHit, ...],
+        request: SearchRequest,
+    ) -> tuple[SearchHit, ...]:
+        maximum = max(1, request.cursor + request.limit)
+        return tuple(
+            hit
+            for hit in coarse[:maximum]
+            if hit.domain is SearchDomain.MEMORY and hit.note_id is not None
+        )
+
+    def _memory_unit_hit(
+        self,
+        unit: IndexedUnit,
+        record: MemoryRecord,
+        request: SearchRequest,
+        *,
+        route: str,
+        rank: int,
+        score: float,
+        related_to: str | None,
+        relation_kind: str | None,
+    ) -> SearchHit:
+        return SearchHit(
+            domain=SearchDomain.MEMORY,
+            source_id=unit.unit_id,
+            note_id=unit.note_id,
+            path=unit.path,
+            line_start=unit.line_start,
+            line_end=unit.line_end,
+            heading_path=unit.heading_path,
+            representation=unit.representation,
+            state=record.state,
+            updated_at=record.updated_at,
+            valid_until=record.valid_until,
+            last_verified_at=record.last_verified_at,
+            priority_hint=(
+                None
+                if record.priority_hint is None
+                else record.priority_hint.value
+            ),
+            superseded_by=record.superseded_by,
+            excerpt=make_excerpt(
+                unit.content,
+                request.query,
+                request.excerpt_chars,
+            ),
+            score=score,
+            content_hash=unit.content_hash,
+            document_type="memory_unit",
+            routes=(
+                RouteContribution(
+                    route=route,
+                    rank=rank,
+                    score=score,
+                ),
+            ),
+            related_to=related_to,
+            relation_kind=relation_kind,
         )
 
     def _search_memory_lexical(
@@ -366,6 +653,109 @@ class RetrievalService:
             for rank, row in enumerate(rows, 1)
         )
 
+    def _search_memory_recent(
+        self,
+        request: SearchRequest,
+        match_query: str,
+        *,
+        limit: int,
+        now: datetime,
+    ) -> tuple[SearchHit, ...]:
+        table = _fts_table(
+            request.query,
+            "index_units_fts",
+            "index_units_fts_cjk",
+        )
+        where = [
+            f"{table} MATCH ?",
+            "records.state = 'active'",
+            "(records.valid_until IS NULL OR "
+            "datetime(records.valid_until) > datetime(?))",
+            "("
+            "records.verified_content_hash = records.content_hash "
+            "OR (records.verified_content_hash IS NULL "
+            "AND records.last_verified_at IS NULL)"
+            ")",
+            "records.updated_at >= ?",
+            "records.updated_at < ?",
+        ]
+        values: list[object] = [
+            match_query,
+            now.isoformat(),
+            request.after.isoformat(),
+            request.before.isoformat(),
+        ]
+        if request.path_prefix is not None:
+            where.append("index_units.path LIKE ? ESCAPE '\\'")
+            values.append(_like_prefix(request.path_prefix))
+        values.append(limit)
+
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                f"SELECT index_units.*, -bm25({table}) AS lexical_score, "
+                "records.state AS record_state, records.updated_at AS updated_at, "
+                "records.valid_until AS valid_until, "
+                "records.last_verified_at AS last_verified_at, "
+                "records.priority_hint AS priority_hint, "
+                "records.superseded_by AS superseded_by "
+                f"FROM {table} "
+                f"JOIN index_units ON index_units.unit_id = {table}.unit_id "
+                "JOIN records ON records.id = index_units.note_id "
+                f"WHERE {' AND '.join(where)} "
+                "ORDER BY records.updated_at DESC, lexical_score DESC, "
+                "index_units.path, index_units.line_start, index_units.unit_id "
+                "LIMIT ?",
+                tuple(values),
+            ).fetchall()
+        finally:
+            connection.close()
+
+        return tuple(
+            SearchHit(
+                domain=SearchDomain.MEMORY,
+                source_id=row["unit_id"],
+                note_id=row["note_id"],
+                path=row["path"],
+                line_start=row["line_start"],
+                line_end=row["line_end"],
+                heading_path=tuple(json.loads(row["heading_path"])),
+                representation=row["representation"],
+                state=MemoryState(row["record_state"]),
+                updated_at=datetime.fromisoformat(row["updated_at"]),
+                valid_until=(
+                    None
+                    if row["valid_until"] is None
+                    else datetime.fromisoformat(row["valid_until"])
+                ),
+                last_verified_at=(
+                    None
+                    if row["last_verified_at"] is None
+                    else datetime.fromisoformat(row["last_verified_at"])
+                ),
+                priority_hint=row["priority_hint"],
+                superseded_by=row["superseded_by"],
+                excerpt=make_excerpt(
+                    row["content"],
+                    request.query,
+                    request.excerpt_chars,
+                ),
+                score=datetime.fromisoformat(row["updated_at"]).timestamp(),
+                content_hash=row["content_hash"],
+                document_type="memory_unit",
+                routes=(
+                    RouteContribution(
+                        route="memory_recent",
+                        rank=rank,
+                        score=datetime.fromisoformat(
+                            row["updated_at"]
+                        ).timestamp(),
+                    ),
+                ),
+            )
+            for rank, row in enumerate(rows, 1)
+        )
+
     def _search_evidence(
         self,
         request: SearchRequest,
@@ -406,8 +796,14 @@ class RetrievalService:
             if self.policy.route_enabled("semantic_evidence")
             else ((), ())
         )
+        recent, temporal_diagnostics = self._temporal_hits(
+            request,
+            route="evidence_recent",
+            match_query=match_query,
+            now=now,
+        )
         coarse = _select_hits(
-            self._fuse_ranked_hits((events, semantic)),
+            self._fuse_ranked_hits((events, semantic, recent)),
             request,
         )
         coarse_parent_ids = tuple(
@@ -462,9 +858,22 @@ class RetrievalService:
                 parent_ids=semantic_parent_ids,
                 limit=self.policy.semantic_element_limit,
             )
-        fused = self._fuse_ranked_hits(
-            (events, elements, semantic, followup_elements, semantic_elements)
+        hierarchy, hierarchy_diagnostics = self._evidence_hierarchy_hits(
+            coarse + elements + semantic_elements,
+            request,
         )
+        fused = self._fuse_ranked_hits(
+            (
+                events,
+                elements,
+                semantic,
+                followup_elements,
+                semantic_elements,
+                recent,
+                hierarchy,
+            )
+        )
+        fused, rerank_diagnostics = self._rerank_if_enabled(fused, request)
         fused = _select_hits(fused, request)
         fused = self._append_neighbors(fused, request, now=now)
         if self.policy.group_by_session:
@@ -488,6 +897,391 @@ class RetrievalService:
             ),
             *diagnostics,
             *element_diagnostics,
+            *temporal_diagnostics,
+            *hierarchy_diagnostics,
+            *rerank_diagnostics,
+        )
+
+    def _temporal_hits(
+        self,
+        request: SearchRequest,
+        *,
+        route: str,
+        match_query: str,
+        now: datetime,
+    ) -> tuple[tuple[SearchHit, ...], tuple[RouteDiagnostic, ...]]:
+        if (
+            not self.policy.temporal_enabled
+            or not self.policy.route_enabled(route)
+        ):
+            return (), ()
+        if request.after is None or request.before is None:
+            return (), (
+                RouteDiagnostic(
+                    route=route,
+                    status="empty",
+                    message="temporal routing requires after and before",
+                ),
+            )
+        if self.policy.temporal_window(request.after, request.before) is None:
+            return (), (
+                RouteDiagnostic(
+                    route=route,
+                    status="unavailable",
+                    message=(
+                        "temporal window exceeds "
+                        f"{self.policy.temporal_max_window_days} days"
+                    ),
+                ),
+            )
+        if not match_query:
+            return (), (
+                RouteDiagnostic(
+                    route=route,
+                    status="empty",
+                    candidate_count=0,
+                ),
+            )
+        limit = self.policy.budget_for(
+            route,
+            self.policy.temporal_route_limit,
+        )
+        if route == "memory_recent":
+            hits = self._search_memory_recent(
+                request,
+                match_query,
+                limit=limit,
+                now=now,
+            )
+        else:
+            hits = self._search_evidence_recent(
+                request,
+                match_query,
+                limit=limit,
+                now=now,
+            )
+        return hits, (
+            RouteDiagnostic(
+                route=route,
+                status="ok" if hits else "empty",
+                candidate_count=len(hits),
+            ),
+        )
+
+    def _evidence_hierarchy_hits(
+        self,
+        seeds: tuple[SearchHit, ...],
+        request: SearchRequest,
+    ) -> tuple[tuple[SearchHit, ...], tuple[RouteDiagnostic, ...]]:
+        if (
+            not self.policy.hierarchy_enabled
+            or not self.policy.route_enabled("evidence_hierarchy")
+        ):
+            return (), ()
+        limit = self.policy.budget_for(
+            "evidence_hierarchy",
+            self.policy.hierarchy_route_limit,
+        )
+        maximum_seeds = max(1, request.cursor + request.limit)
+        selected_seeds = tuple(
+            seed
+            for seed in seeds[:maximum_seeds]
+            if seed.domain is SearchDomain.EVIDENCE
+            and seed.parent_source_id is not None
+        )
+        hits: list[SearchHit] = []
+        seen_events: set[str] = set()
+        seen_elements: set[str] = set()
+
+        def append_event(
+            seed: SearchHit,
+            document: EvidenceDocument,
+            *,
+            relation_kind: str,
+            score: float,
+        ) -> None:
+            if document.source_id in seen_events or len(hits) >= limit:
+                return
+            seen_events.add(document.source_id)
+            hits.append(
+                self._evidence_event_hit(
+                    document,
+                    request,
+                    route="evidence_hierarchy",
+                    rank=len(hits) + 1,
+                    score=score,
+                    related_to=seed.source_id,
+                    relation_kind=relation_kind,
+                )
+            )
+
+        def append_element(
+            seed: SearchHit,
+            element: AccessibilityElement,
+            document: EvidenceDocument,
+            *,
+            relation_kind: str,
+            score: float,
+        ) -> None:
+            if element.element_id in seen_elements or len(hits) >= limit:
+                return
+            seen_elements.add(element.element_id)
+            hits.append(
+                self._evidence_element_hit(
+                    element,
+                    document,
+                    request,
+                    route="evidence_hierarchy",
+                    rank=len(hits) + 1,
+                    score=score,
+                    related_to=seed.source_id,
+                    relation_kind=relation_kind,
+                )
+            )
+
+        for seed in selected_seeds:
+            parent_source_id = seed.parent_source_id
+            if parent_source_id is None:
+                continue
+            document = self.evidence_index.document(parent_source_id)
+            if document is None:
+                continue
+            if seed.document_type == "event":
+                for element in self.evidence_index.elements_for_parent(
+                    parent_source_id
+                ):
+                    append_element(
+                        seed,
+                        element,
+                        document,
+                        relation_kind="element_child",
+                        score=0.8,
+                    )
+                continue
+            append_event(
+                seed,
+                document,
+                relation_kind="event_parent",
+                score=0.9,
+            )
+            for element in self.evidence_index.elements_for_parent(
+                parent_source_id
+            ):
+                if element.element_id == seed.element_id:
+                    continue
+                append_element(
+                    seed,
+                    element,
+                    document,
+                    relation_kind="element_sibling",
+                    score=0.7,
+                )
+        return tuple(hits), (
+            RouteDiagnostic(
+                route="evidence_hierarchy",
+                status="ok" if hits else "empty",
+                candidate_count=len(hits),
+            ),
+        )
+
+    def _evidence_event_hit(
+        self,
+        document: EvidenceDocument,
+        request: SearchRequest,
+        *,
+        route: str,
+        rank: int,
+        score: float,
+        related_to: str | None,
+        relation_kind: str | None,
+    ) -> SearchHit:
+        return SearchHit(
+            domain=SearchDomain.EVIDENCE,
+            source_id=document.source_id,
+            session_id=document.session_id,
+            event_index=document.event_index,
+            line_start=document.line_number,
+            line_end=document.line_number,
+            kind=document.kind,
+            excerpt=make_excerpt(
+                document.content,
+                request.query,
+                request.excerpt_chars,
+            ),
+            score=score,
+            content_hash=document.content_hash,
+            document_type="event",
+            parent_source_id=document.source_id,
+            routes=(
+                RouteContribution(
+                    route=route,
+                    rank=rank,
+                    score=score,
+                ),
+            ),
+            related_to=related_to,
+            relation_kind=relation_kind,
+        )
+
+    def _evidence_element_hit(
+        self,
+        element: AccessibilityElement,
+        document: EvidenceDocument,
+        request: SearchRequest,
+        *,
+        route: str,
+        rank: int,
+        score: float,
+        related_to: str | None,
+        relation_kind: str | None,
+    ) -> SearchHit:
+        return SearchHit(
+            domain=SearchDomain.EVIDENCE,
+            source_id=element.element_id,
+            session_id=element.session_id,
+            event_index=element.event_index,
+            line_start=element.evidence_line_number,
+            line_end=element.evidence_line_number,
+            kind=document.kind,
+            excerpt=make_excerpt(
+                element.context or element.content,
+                request.query,
+                request.excerpt_chars,
+            ),
+            score=score,
+            content_hash=document.content_hash,
+            document_type="element",
+            parent_source_id=element.parent_source_id,
+            element_id=element.element_id,
+            page_title=element.page_title,
+            region=element.region,
+            role=element.role,
+            name=element.name,
+            value=element.value,
+            element_order=element.element_order,
+            state_index=element.state_index,
+            required=element.required,
+            readonly=element.readonly,
+            disabled=element.disabled,
+            routes=(
+                RouteContribution(
+                    route=route,
+                    rank=rank,
+                    score=score,
+                ),
+            ),
+            related_to=related_to,
+            relation_kind=relation_kind,
+        )
+
+    def _rerank_if_enabled(
+        self,
+        hits: tuple[SearchHit, ...],
+        request: SearchRequest,
+    ) -> tuple[tuple[SearchHit, ...], tuple[RouteDiagnostic, ...]]:
+        if not self.policy.rerank_enabled:
+            return hits, ()
+        if not hits:
+            return hits, (
+                RouteDiagnostic(
+                    route="rerank",
+                    status="empty",
+                    message="no fused candidates",
+                ),
+            )
+        if self.reranker is None:
+            return hits, (
+                RouteDiagnostic(
+                    route="rerank",
+                    status="unavailable",
+                    message="semantic index is not configured",
+                ),
+            )
+
+        top_n = min(len(hits), self.policy.rerank_top_n)
+        prefix = hits[:top_n]
+        candidates = tuple(
+            self._rerank_candidate(hit)
+            for hit in prefix
+        )
+        started = time.perf_counter()
+        try:
+            outcome = self.reranker.rerank(
+                request.query,
+                candidates,
+                deadline=time.monotonic() + self.policy.rerank_timeout_seconds,
+                max_backfill=top_n,
+            )
+        except EmbeddingUnavailable as exc:
+            if not self.policy.rerank_fail_open:
+                raise
+            return hits, (
+                RouteDiagnostic(
+                    route="rerank",
+                    status=(
+                        "timeout"
+                        if "deadline" in str(exc).lower()
+                        else "unavailable"
+                    ),
+                    message=str(exc),
+                    candidate_count=top_n,
+                    latency_ms=(time.perf_counter() - started) * 1000,
+                ),
+            )
+
+        reranked, scored_count = apply_rerank_scores(
+            prefix,
+            outcome.scores,
+            weight=self.policy.rerank_weight,
+            score_floor=(
+                max(hit.score for hit in hits[top_n:]) + 1.0
+                if top_n < len(hits)
+                else 0.0
+            ),
+        )
+        latency_ms = (time.perf_counter() - started) * 1000
+        return reranked + hits[top_n:], (
+            RouteDiagnostic(
+                route="rerank",
+                status="ok" if scored_count else "empty",
+                message=f"scored {scored_count}/{top_n} candidates",
+                candidate_count=top_n,
+                latency_ms=latency_ms,
+                query_embedding_ms=outcome.query_embedding_ms,
+                scored_count=scored_count,
+            ),
+        )
+
+    def _rerank_candidate(self, hit: SearchHit) -> RerankCandidate:
+        text = ""
+        representation = "document"
+        if hit.domain is SearchDomain.MEMORY:
+            unit = self.index.unit(hit.source_id)
+            if unit is not None:
+                text = unit.content
+        elif hit.document_type == "element" and hit.element_id is not None:
+            representation = "element"
+            element = self.evidence_index.element(hit.element_id)
+            if element is not None:
+                text = element.context or element.content
+        else:
+            document = self.evidence_index.document(hit.source_id)
+            if document is not None:
+                if (
+                    hit.content_start is not None
+                    and hit.content_end is not None
+                ):
+                    text = document.content[
+                        hit.content_start : hit.content_end
+                    ]
+                else:
+                    text = document.content
+        if self.semantic_index is not None:
+            text = text[: self.semantic_index.max_chars_per_document]
+        return RerankCandidate(
+            hit=hit,
+            text=text,
+            representation=representation,
         )
 
     def _search_evidence_events(
@@ -556,6 +1350,84 @@ class RetrievalService:
             for rank, row in enumerate(rows, 1)
         )
         return hits
+
+    def _search_evidence_recent(
+        self,
+        request: SearchRequest,
+        match_query: str,
+        *,
+        limit: int,
+        now: datetime,
+    ) -> tuple[SearchHit, ...]:
+        del now
+        evidence_table = _fts_table(
+            request.query,
+            "evidence_fts",
+            "evidence_fts_cjk",
+        )
+        where = [
+            f"{evidence_table} MATCH ?",
+            "evidence_documents.created_at >= ?",
+            "evidence_documents.created_at < ?",
+        ]
+        values: list[object] = [
+            match_query,
+            request.after.isoformat(),
+            request.before.isoformat(),
+        ]
+        if request.session_ids:
+            placeholders = ",".join("?" for _ in request.session_ids)
+            where.append(f"evidence_documents.session_id IN ({placeholders})")
+            values.extend(request.session_ids)
+        values.append(limit)
+
+        connection = self._connect()
+        try:
+            rows = connection.execute(
+                f"SELECT evidence_documents.*, -bm25({evidence_table}) "
+                "AS lexical_score "
+                f"FROM {evidence_table} "
+                "JOIN evidence_documents "
+                f"ON evidence_documents.source_id = {evidence_table}.source_id "
+                f"WHERE {' AND '.join(where)} "
+                "ORDER BY evidence_documents.created_at DESC, lexical_score DESC, "
+                "evidence_documents.session_id, evidence_documents.event_index "
+                "LIMIT ?",
+                tuple(values),
+            ).fetchall()
+        finally:
+            connection.close()
+
+        return tuple(
+            SearchHit(
+                domain=SearchDomain.EVIDENCE,
+                source_id=row["source_id"],
+                session_id=row["session_id"],
+                event_index=row["event_index"],
+                line_start=row["line_number"],
+                line_end=row["line_number"],
+                kind=row["kind"],
+                excerpt=make_excerpt(
+                    row["content"],
+                    request.query,
+                    request.excerpt_chars,
+                ),
+                score=datetime.fromisoformat(row["created_at"]).timestamp(),
+                content_hash=row["content_hash"],
+                document_type="event",
+                parent_source_id=row["source_id"],
+                routes=(
+                    RouteContribution(
+                        route="evidence_recent",
+                        rank=rank,
+                        score=datetime.fromisoformat(
+                            row["created_at"]
+                        ).timestamp(),
+                    ),
+                ),
+            )
+            for rank, row in enumerate(rows, 1)
+        )
 
     def _search_evidence_elements(
         self,
@@ -1106,6 +1978,45 @@ class RetrievalService:
 def _like_prefix(value: str) -> str:
     escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return escaped + "%"
+
+
+def _heading_relation(
+    seed_path: tuple[str, ...],
+    candidate_path: tuple[str, ...],
+    *,
+    depth: int,
+) -> tuple[str, int, float] | None:
+    if not seed_path or seed_path == candidate_path:
+        return None
+    if (
+        len(candidate_path) < len(seed_path)
+        and seed_path[: len(candidate_path)] == candidate_path
+    ):
+        distance = len(seed_path) - len(candidate_path)
+        if distance <= depth:
+            return ("heading_parent", 0, 1.0 / distance)
+    if (
+        len(candidate_path) > len(seed_path)
+        and candidate_path[: len(seed_path)] == seed_path
+    ):
+        distance = len(candidate_path) - len(seed_path)
+        if distance <= depth:
+            return ("heading_child", 2, 0.8 / distance)
+    if (
+        len(candidate_path) == len(seed_path)
+        and candidate_path[:-1] == seed_path[:-1]
+        and candidate_path[-1] != seed_path[-1]
+    ):
+        return ("heading_sibling", 1, 0.7)
+    return None
+
+
+def _relation_score(relation: MemoryRelation) -> float:
+    return {
+        "link": 1.0,
+        "backlink": 0.85,
+        "superseded_by": 1.1,
+    }.get(relation.kind, 0.5)
 
 
 def _fts_table(query: str, default: str, cjk: str) -> str:

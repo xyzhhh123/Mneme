@@ -44,7 +44,7 @@ Mneme는 Agent에 영구 메모리를 제공하지만 Agent 자체를 소유하�
 ```text
 Host Harness -> Mneme Adapter -> Mneme public API
 
-Mneme -X-> Gradus or any concrete harness
+Mneme -X-> 모든 구체적 Harness
 ```
 
 ## 메모리 라이프사이클
@@ -85,8 +85,13 @@ Markdown과 evidence는 감사 가능한 영구 데이터이고 SQLite index는 
 | `semantic_memory` | memory vector | 동의어와 의미 검색 |
 | `semantic_evidence` | evidence event vector | semantic event recall |
 | `semantic_element` | element vector | 세밀한 UI와 구조화 recall |
+| `memory_recent` | 명시적 시간 범위의 memory unit | memory 갱신 시각 기준 recall |
+| `evidence_recent` | 명시적 시간 범위의 evidence event | event 시각 기준 recall |
+| `memory_hierarchy` | Markdown heading 부모, 자식, 형제 | section 계층 확장 |
+| `memory_graph` | link, backlink, 명시적 supersession | 관계 기반 후보 확장 |
+| `evidence_hierarchy` | parent event와 atomic element | evidence 부모·형제 확장 |
 
-route budget이 후보 수를 제한하고 lexical과 semantic 순위를 RRF로 융합합니다. inactive, expired, 변경 후 미검증 record는 제외되며 semantic failure는 diagnostic만 남기고 lexical route를 막지 않습니다. 각 `SearchHit`는 설명 가능한 route contribution을 유지합니다.
+route budget이 후보 수를 제한하고 lexical, semantic, temporal, hierarchy, graph 순위를 RRF로 융합합니다. 선택적 reranker는 RRF 이후 bounded top-N만 처리합니다. inactive, expired, 변경 후 미검증 record는 제외되며 선택 기능 failure는 diagnostic만 남기고 lexical route를 막지 않습니다. 각 `SearchHit`는 설명 가능한 route contribution, rerank score, relation provenance를 유지합니다.
 
 ## Dreaming 트랜잭션
 
@@ -126,7 +131,7 @@ Dreaming은 두 단계입니다.
 
 ### 메모리는 Harness와 독립적
 
-Mneme는 자체 공개 API, Provider 전송, 저장 형식, 검색 파이프라인을 가집니다. Gradus는 소비자 중 하나이며 메모리 코어의 소유자가 아닙니다.
+Mneme는 자체 공개 API, Provider 전송, 저장 형식, 검색 파이프라인을 가집니다. Harness는 소비자이며 메모리 코어의 소유자가 아닙니다.
 
 ### 복구 가능한 설계
 
@@ -231,16 +236,6 @@ LongMemEval-V2 adapter, route 분석, 병렬 실행, release manifest는 [`bench
 ```text
 173 passed, 1 skipped
 ```
-
-## Gradus 통합
-
-Mneme는 Harness 중립성을 유지한 채 Gradus에서 분리되었습니다. 의존 방향은 다음과 같습니다.
-
-```text
-Gradus -> Mneme
-```
-
-Gradus는 어댑터를 담당합니다. session evidence 캡처, 메모리 도구, 컨텍스트 주입, Web UI, 권한, 승인입니다. Mneme는 저장, 검색, 라이프사이클, citation, Dreaming을 담당합니다.
 
 ## 현재 제한
 

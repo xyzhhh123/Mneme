@@ -2,6 +2,12 @@
 
 from .service import RetrievalService
 from .policy import RetrievalPolicy, RouteBudget
+from .rerank import (
+    CandidateReranker,
+    RerankCandidate,
+    RerankOutcome,
+    SemanticCandidateReranker,
+)
 from .types import (
     ReadResult,
     RouteDiagnostic,
@@ -14,11 +20,15 @@ from .types import (
 
 __all__ = [
     "ReadResult",
+    "CandidateReranker",
+    "RerankCandidate",
+    "RerankOutcome",
     "RetrievalPolicy",
     "RouteBudget",
     "RouteDiagnostic",
     "RouteContribution",
     "RetrievalService",
+    "SemanticCandidateReranker",
     "SearchDomain",
     "SearchHit",
     "SearchRequest",

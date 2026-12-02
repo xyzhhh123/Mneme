@@ -1215,6 +1215,26 @@ K2-K4 的实现补充如下：
 - provider request 同时受 batch item count 和 character budget 限制；
 - semantic index 在 query path 构建，不写入 Dreaming transaction。
 
+### 25.3.3 Optional Rerank, Temporal And Relation Routes
+
+当前实现把这些可选能力视为有界候选或排序信号：
+
+- `memory_recent` 与 `evidence_recent` 只在显式 `after` / `before` 窗口内启用；
+- memory 时间路由使用 `records.updated_at`，evidence 时间路由使用
+  `evidence_documents.created_at`，两者都继续应用原有生命周期和过滤条件；
+- `memory_hierarchy` 从 `index_units.heading_path` 生成父、子、兄弟候选；
+- `memory_graph` 复用重建式 `note_links` 和显式 `superseded_by` 边；
+- `evidence_hierarchy` 从 `parent_source_id` 和 `element_order` 生成 parent event、
+  child element 和 sibling element 候选；
+- relation candidates 在 RRF 前进入候选组，并用 `related_to` 和
+  `relation_kind` 保留来源；
+- optional reranker 在 RRF 后只处理有界 top-N，并保留 `rrf_score`、
+  `rerank_score` 和诊断；
+- reranker、temporal、hierarchy 和 graph 默认关闭；参数错误拒绝启用，运行时
+  provider 或索引失败默认 fail open 到 lexical/RRF 结果；
+- 所有候选仍执行 scope、session、active、expired、verification、
+  content-hash、分页和 source identity 去重约束。
+
 Memory search 与 session/history search 必须分开：
 
 - memory search 返回 notes 和 representations；

@@ -44,7 +44,7 @@ Mneme は Agent に永続メモリを提供しますが、Agent 自体を所有�
 ```text
 Host Harness -> Mneme Adapter -> Mneme public API
 
-Mneme -X-> Gradus or any concrete harness
+Mneme -X-> 任意の具体的な Harness
 ```
 
 ## メモリのライフサイクル
@@ -85,8 +85,13 @@ Markdown と evidence は監査可能な永続データで、SQLite index は再
 | `semantic_memory` | memory vector | 同義語と意味検索 |
 | `semantic_evidence` | evidence event vector | semantic event recall |
 | `semantic_element` | element vector | 細粒度 UI と構造化 recall |
+| `memory_recent` | 明示的な時間窓内の memory unit | memory 更新時刻による recall |
+| `evidence_recent` | 明示的な時間窓内の evidence event | event 時刻による recall |
+| `memory_hierarchy` | Markdown heading の親子と兄弟 | section 階層の拡張 |
+| `memory_graph` | link、backlink、明示的な supersession | 関係候補の拡張 |
+| `evidence_hierarchy` | parent event と atomic element | evidence の親子・兄弟拡張 |
 
-route budget が候補数を制限し、lexical と semantic の順位を RRF で融合します。inactive、expired、変更後に未検証の record は除外され、semantic failure は diagnostic のみを返して lexical route を止めません。各 `SearchHit` は説明用の route contribution を保持します。
+route budget が候補数を制限し、lexical、semantic、temporal、hierarchy、graph の順位を RRF で融合します。任意の reranker は RRF 後の bounded top-N だけを処理します。inactive、expired、変更後に未検証の record は除外され、任意機能の failure は diagnostic のみを返して lexical route を止めません。各 `SearchHit` は説明用の route contribution、rerank score、relation provenance を保持します。
 
 ## Dreaming トランザクション
 
@@ -126,7 +131,7 @@ Dreaming は二段階です。
 
 ### メモリは Harness から独立
 
-Mneme は公開 API、Provider 転送、保存形式、検索パイプラインを自ら持ちます。Gradus は消費者の一つであり、メモリコアの所有者ではありません。
+Mneme は公開 API、Provider 転送、保存形式、検索パイプラインを自ら持ちます。Harness は消費者であり、メモリコアの所有者ではありません。
 
 ### 復元可能な設計
 
@@ -231,16 +236,6 @@ LongMemEval-V2 adapter、route 分析、並列実行、release manifest は [`be
 ```text
 173 passed, 1 skipped
 ```
-
-## Gradus 統合
-
-Mneme は Harness 中立のまま Gradus から分離されました。依存方向は次の通りです。
-
-```text
-Gradus -> Mneme
-```
-
-Gradus は adapter を担当します。session evidence 捕捉、メモリツール、コンテキスト注入、Web UI、権限、承認です。Mneme は保存、検索、ライフサイクル、citation、Dreaming を担当します。
 
 ## 現在の制限
 

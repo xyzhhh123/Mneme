@@ -44,7 +44,7 @@ Mneme 为 Agent 提供持久记忆，但不接管 Agent。宿主 Harness 负责�
 ```text
 Host Harness -> Mneme Adapter -> Mneme 公共 API
 
-Mneme -X-> Gradus 或任何具体 Harness
+Mneme -X-> 任何具体 Harness
 ```
 
 ## 一次记忆的生命周期
@@ -85,8 +85,13 @@ Markdown 与 evidence 是可审查的持久数据；SQLite 索引是可重建派
 | `semantic_memory` | memory 向量 | 同义与语义召回 |
 | `semantic_evidence` | evidence event 向量 | 语义事件召回 |
 | `semantic_element` | element 向量 | 细粒度界面与结构化召回 |
+| `memory_recent` | 显式时间窗内的 memory units | 按记忆更新时间召回 |
+| `evidence_recent` | 显式时间窗内的 evidence events | 按事件时间召回 |
+| `memory_hierarchy` | Markdown heading 父子与兄弟 | 章节层级扩展 |
+| `memory_graph` | links、backlinks 与显式替代关系 | 关系候选扩展 |
+| `evidence_hierarchy` | parent event 与原子 elements | evidence 父子与同级扩展 |
 
-候选集由 route budget 控制，lexical 与 semantic 排名使用 RRF 融合。默认过滤 inactive、expired 和正文 hash 已变化的未验证记录；semantic provider 失败只产生诊断，不阻断 lexical 主链路。最终的 `SearchHit` 保留 route contribution，便于解释为什么返回它。
+候选集由 route budget 控制，lexical、semantic、时间、层级和图关系排名使用 RRF 融合；可选 reranker 只在 RRF 后处理有界 top-N。默认过滤 inactive、expired 和正文 hash 已变化的未验证记录；可选能力失败只产生诊断，不阻断 lexical 主链路。最终的 `SearchHit` 保留 route contribution、重排分数和关系来源，便于解释为什么返回它。
 
 ## Dreaming 事务
 
@@ -126,7 +131,7 @@ Dreaming 分为 Stage A 和 Stage B：
 
 ### 记忆不依附某个 Harness
 
-Mneme 有自己的公共 API、Provider 传输、存储格式和检索管线。Gradus 只是消费方之一，不是记忆核心的所有者。
+Mneme 有自己的公共 API、Provider 传输、存储格式和检索管线。Harness 只是消费方，不是记忆核心的所有者。
 
 ### 默认可恢复
 
@@ -231,16 +236,6 @@ LongMemEval-V2 适配器、路线分析、并行执行和 release manifest 位�
 ```text
 173 passed, 1 skipped
 ```
-
-## Gradus 集成
-
-Mneme 从 Gradus 中拆出，并保持 Harness 中立。依赖方向是：
-
-```text
-Gradus -> Mneme
-```
-
-Gradus 负责适配层：session evidence 捕获、记忆工具、上下文注入、Web UI、权限和审批。Mneme 负责存储、检索、生命周期、citation 和 Dreaming。
 
 ## 当前限制
 

@@ -45,6 +45,7 @@ class RouteDiagnostic:
     backfill_deferred: int = 0
     top_gap: float | None = None
     pending_count: int = 0
+    scored_count: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,6 +176,11 @@ class SearchHit:
     routes: tuple[RouteContribution, ...] = ()
     neighbor_of: str | None = None
     neighbor_distance: int | None = None
+    rrf_score: float | None = None
+    rerank_score: float | None = None
+    rerank_applied: bool = False
+    related_to: str | None = None
+    relation_kind: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

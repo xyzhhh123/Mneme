@@ -1,7 +1,7 @@
 """Structural Markdown indexing over the memory store."""
 
 from .accessibility import AccessibilityElement
-from .builder import IndexedUnit, IndexStats, MemoryIndex
+from .builder import IndexedUnit, IndexStats, MemoryIndex, MemoryRelation
 from .evidence import EvidenceDocument, EvidenceIndex, EvidenceIndexStats
 from .semantic import (
     PrebuildStatus,
@@ -20,6 +20,7 @@ __all__ = [
     "IndexedUnit",
     "IndexStats",
     "MemoryIndex",
+    "MemoryRelation",
     "SemanticCandidate",
     "SemanticDocument",
     "SemanticIndex",

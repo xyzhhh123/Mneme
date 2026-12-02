@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from ..domain import InvalidRecordError
 
@@ -15,6 +16,11 @@ _ROUTE_NAMES = frozenset(
         "semantic_memory",
         "semantic_evidence",
         "semantic_element",
+        "memory_recent",
+        "evidence_recent",
+        "memory_hierarchy",
+        "memory_graph",
+        "evidence_hierarchy",
     }
 )
 
@@ -59,6 +65,19 @@ class RetrievalPolicy:
     neighbor_limit: int = 0
     neighbor_distance: int = 1
     group_by_session: bool = False
+    rerank_enabled: bool = False
+    rerank_top_n: int = 50
+    rerank_timeout_seconds: float = 1.0
+    rerank_weight: float = 0.25
+    rerank_fail_open: bool = True
+    temporal_enabled: bool = False
+    temporal_route_limit: int = 8
+    temporal_max_window_days: int = 366
+    hierarchy_enabled: bool = False
+    graph_enabled: bool = False
+    hierarchy_depth: int = 1
+    hierarchy_route_limit: int = 8
+    graph_route_limit: int = 8
 
     @classmethod
     def from_mapping(
@@ -132,6 +151,25 @@ class RetrievalPolicy:
             neighbor_limit=int(value.get("neighbor_limit", 0)),
             neighbor_distance=int(value.get("neighbor_distance", 1)),
             group_by_session=bool(value.get("group_by_session", False)),
+            rerank_enabled=bool(value.get("rerank_enabled", False)),
+            rerank_top_n=int(value.get("rerank_top_n", 50)),
+            rerank_timeout_seconds=float(
+                value.get("rerank_timeout_seconds", 1.0)
+            ),
+            rerank_weight=float(value.get("rerank_weight", 0.25)),
+            rerank_fail_open=bool(value.get("rerank_fail_open", True)),
+            temporal_enabled=bool(value.get("temporal_enabled", False)),
+            temporal_route_limit=int(value.get("temporal_route_limit", 8)),
+            temporal_max_window_days=int(
+                value.get("temporal_max_window_days", 366)
+            ),
+            hierarchy_enabled=bool(value.get("hierarchy_enabled", False)),
+            graph_enabled=bool(value.get("graph_enabled", False)),
+            hierarchy_depth=int(value.get("hierarchy_depth", 1)),
+            hierarchy_route_limit=int(
+                value.get("hierarchy_route_limit", 8)
+            ),
+            graph_route_limit=int(value.get("graph_route_limit", 8)),
         )
 
     def __post_init__(self) -> None:
@@ -179,6 +217,7 @@ class RetrievalPolicy:
             (self.semantic_element_document_limit, "semantic_element_document_limit"),
             (self.neighbor_limit, "neighbor_limit"),
             (self.neighbor_distance, "neighbor_distance"),
+            (self.rerank_top_n, "rerank_top_n"),
         ):
             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
                 raise InvalidRecordError(f"{name} must be a non-negative integer")
@@ -192,6 +231,62 @@ class RetrievalPolicy:
             raise InvalidRecordError("group_by_session must be a boolean")
         if not isinstance(self.element_global_fallback, bool):
             raise InvalidRecordError("element_global_fallback must be a boolean")
+        if not isinstance(self.rerank_enabled, bool):
+            raise InvalidRecordError("rerank_enabled must be a boolean")
+        if not isinstance(self.rerank_fail_open, bool):
+            raise InvalidRecordError("rerank_fail_open must be a boolean")
+        if (
+            not isinstance(self.rerank_timeout_seconds, (int, float))
+            or isinstance(self.rerank_timeout_seconds, bool)
+            or self.rerank_timeout_seconds <= 0
+        ):
+            raise InvalidRecordError("rerank_timeout_seconds must be positive")
+        if (
+            not isinstance(self.rerank_weight, (int, float))
+            or isinstance(self.rerank_weight, bool)
+            or not 0.0 <= float(self.rerank_weight) <= 1.0
+        ):
+            raise InvalidRecordError("rerank_weight must be between 0 and 1")
+        if self.rerank_enabled and self.rerank_top_n < 1:
+            raise InvalidRecordError(
+                "rerank_top_n must be positive when reranking is enabled"
+            )
+        if not isinstance(self.temporal_enabled, bool):
+            raise InvalidRecordError("temporal_enabled must be a boolean")
+        if (
+            isinstance(self.temporal_route_limit, bool)
+            or not isinstance(self.temporal_route_limit, int)
+            or self.temporal_route_limit < 1
+        ):
+            raise InvalidRecordError("temporal_route_limit must be positive")
+        if (
+            isinstance(self.temporal_max_window_days, bool)
+            or not isinstance(self.temporal_max_window_days, int)
+            or not 1 <= self.temporal_max_window_days <= 366
+        ):
+            raise InvalidRecordError(
+                "temporal_max_window_days must be between 1 and 366"
+            )
+        if not isinstance(self.hierarchy_enabled, bool):
+            raise InvalidRecordError("hierarchy_enabled must be a boolean")
+        if not isinstance(self.graph_enabled, bool):
+            raise InvalidRecordError("graph_enabled must be a boolean")
+        if (
+            isinstance(self.hierarchy_depth, bool)
+            or not isinstance(self.hierarchy_depth, int)
+            or self.hierarchy_depth < 1
+        ):
+            raise InvalidRecordError("hierarchy_depth must be positive")
+        for value, name in (
+            (self.hierarchy_route_limit, "hierarchy_route_limit"),
+            (self.graph_route_limit, "graph_route_limit"),
+        ):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or value < 1
+            ):
+                raise InvalidRecordError(f"{name} must be positive")
         if not isinstance(self.enabled_routes, tuple) or any(
             not isinstance(route, str) for route in self.enabled_routes
         ):
@@ -210,6 +305,20 @@ class RetrievalPolicy:
 
     def route_enabled(self, route: str) -> bool:
         return route in self.enabled_routes
+
+    def temporal_window(
+        self,
+        after: datetime | None,
+        before: datetime | None,
+    ) -> tuple[datetime, datetime] | None:
+        if self.temporal_enabled:
+            if after is None or before is None:
+                return None
+            if before - after > timedelta(days=self.temporal_max_window_days):
+                return None
+        if after is None or before is None:
+            return None
+        return (after, before)
 
     def candidate_limit(self, request_limit: int, cursor: int = 0) -> int:
         return min(

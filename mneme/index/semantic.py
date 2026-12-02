@@ -503,6 +503,75 @@ class SemanticIndex:
         stats = getattr(self._stats_local, "stats", SemanticSearchStats())
         return candidates, stats
 
+    def score_texts_with_stats(
+        self,
+        query: str,
+        texts: tuple[str, ...],
+        representations: tuple[str, ...],
+        *,
+        deadline: float,
+        max_backfill: int,
+    ) -> tuple[tuple[float | None, ...], SemanticSearchStats]:
+        """Score already-selected texts with bounded, cached embeddings."""
+
+        if not isinstance(query, str) or not query.strip():
+            raise InvalidRecordError("rerank query must be a non-empty string")
+        if len(texts) != len(representations):
+            raise InvalidRecordError(
+                "rerank texts and representations must have equal length"
+            )
+        if (
+            isinstance(max_backfill, bool)
+            or not isinstance(max_backfill, int)
+            or max_backfill < 0
+        ):
+            raise InvalidRecordError("rerank max_backfill must be non-negative")
+        if any(
+            representation not in {"document", "element"}
+            for representation in representations
+        ):
+            raise InvalidRecordError(
+                "rerank representation must be document or element"
+            )
+        if not texts:
+            return (), SemanticSearchStats()
+
+        query_started = _monotonic()
+        query_vector = self._vectors_for_texts(
+            (query,),
+            deadline=deadline,
+            representation="query",
+        ).get(sha256_text(query))
+        query_embedding_ms = (_monotonic() - query_started) * 1000
+        if query_vector is None:
+            return tuple(None for _ in texts), SemanticSearchStats(
+                query_embedding_ms=query_embedding_ms
+            )
+
+        scores: list[float | None] = [None] * len(texts)
+        for representation in ("document", "element"):
+            indexes = tuple(
+                index
+                for index, value in enumerate(representations)
+                if value == representation and texts[index].strip()
+            )
+            if not indexes:
+                continue
+            selected_texts = tuple(texts[index] for index in indexes)
+            vectors = self._vectors_for_texts(
+                selected_texts,
+                deadline=deadline,
+                representation=representation,
+                max_backfill=max_backfill,
+            )
+            for index, text in zip(indexes, selected_texts):
+                vector = vectors.get(sha256_text(text))
+                if vector is not None:
+                    scores[index] = _dot(query_vector, vector)
+        return tuple(scores), SemanticSearchStats(
+            query_embedding_ms=query_embedding_ms,
+        )
+
     def _ensure_documents(self) -> tuple[SemanticDocument, ...]:
         generation = self.store.generation().generation
         with self._lock:

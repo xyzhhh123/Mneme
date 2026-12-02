@@ -44,7 +44,7 @@ Les dépendances vont dans une seule direction :
 ```text
 Host Harness -> Mneme Adapter -> Mneme public API
 
-Mneme -X-> Gradus or any concrete harness
+Mneme -X-> tout harness concret
 ```
 
 ## Cycle de vie de la mémoire
@@ -85,8 +85,13 @@ Markdown et evidence sont des données durables auditables ; les index SQLite so
 | `semantic_memory` | Vecteurs mémoire | Rappel sémantique et synonymes |
 | `semantic_evidence` | Vecteurs d'événements | Rappel sémantique d'événements |
 | `semantic_element` | Vecteurs d'éléments | Rappel fin d'UI et de données structurées |
+| `memory_recent` | Unités mémoire dans une fenêtre explicite | Rappel par heure de mise à jour |
+| `evidence_recent` | Événements evidence dans une fenêtre explicite | Rappel par heure d'événement |
+| `memory_hierarchy` | Parents, enfants et frères des titres Markdown | Expansion par section |
+| `memory_graph` | Liens, backlinks et supersession explicite | Expansion par relations |
+| `evidence_hierarchy` | Événements parents et éléments atomiques | Expansion parente et frère d'evidence |
 
-Les route budgets bornent les candidats et les classements lexical/sémantique sont fusionnés par RRF. Les filtres excluent les enregistrements inactifs, expirés ou modifiés sans vérification ; un échec sémantique produit un diagnostic sans bloquer lexical. Chaque `SearchHit` conserve ses contributions de route.
+Les route budgets bornent les candidats et les classements lexical, sémantique, temporel, hiérarchique et de graphe sont fusionnés par RRF ; un reranker optionnel ne traite qu'un top-N borné après RRF. Les filtres excluent les enregistrements inactifs, expirés ou modifiés sans vérification ; un échec optionnel produit un diagnostic sans bloquer lexical. Chaque `SearchHit` conserve ses contributions de route, scores de rerank et provenance de relation.
 
 ## Transactions Dreaming
 
@@ -126,7 +131,7 @@ Chaque note modifiable peut rester liée à une preuve source immuable. La mémo
 
 ### La mémoire survit au harness
 
-Mneme possède son API publique, son transport de fournisseurs, son format de stockage et son pipeline de recherche. Gradus est un consommateur, pas le propriétaire du cœur mémoire.
+Mneme possède son API publique, son transport de fournisseurs, son format de stockage et son pipeline de recherche. Le harness est un consommateur, pas le propriétaire du cœur mémoire.
 
 ### Récupérable par construction
 
@@ -231,16 +236,6 @@ Résultat local du premier snapshot autonome :
 ```text
 173 passed, 1 skipped
 ```
-
-## Intégration Gradus
-
-Mneme a été extrait de Gradus tout en restant neutre vis-à-vis du harness. La dépendance est :
-
-```text
-Gradus -> Mneme
-```
-
-Gradus possède l'adaptateur : capture d'evidence, outils mémoire, injection de contexte, Web UI, permissions et approbations. Mneme possède stockage, recherche, cycle de vie, citations et Dreaming.
 
 ## Limites actuelles
 

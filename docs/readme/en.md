@@ -44,7 +44,7 @@ Dependencies point one way:
 ```text
 Host Harness -> Mneme Adapter -> Mneme public API
 
-Mneme -X-> Gradus or any concrete harness
+Mneme -X-> any concrete harness
 ```
 
 ## Memory Lifecycle
@@ -85,8 +85,13 @@ Markdown and evidence are durable reviewable data; SQLite indexes are rebuildabl
 | `semantic_memory` | Memory vectors | Synonym and semantic recall |
 | `semantic_evidence` | Evidence-event vectors | Semantic event recall |
 | `semantic_element` | Element vectors | Fine-grained UI and structured recall |
+| `memory_recent` | Memory units in an explicit time window | Recall by memory update time |
+| `evidence_recent` | Evidence events in an explicit time window | Recall by event time |
+| `memory_hierarchy` | Markdown heading parents, children, and siblings | Section-level expansion |
+| `memory_graph` | Links, backlinks, and explicit supersession | Relation-based expansion |
+| `evidence_hierarchy` | Parent events and atomic elements | Evidence parent and sibling expansion |
 
-Route budgets bound candidates, and lexical plus semantic rankings are fused with RRF. Default filters remove inactive, expired, and changed-unverified records; semantic failures produce diagnostics without blocking lexical retrieval. Each `SearchHit` retains route contributions for explainability.
+Route budgets bound candidates, and lexical, semantic, temporal, hierarchy, and graph rankings are fused with RRF; an optional reranker only touches a bounded top-N after RRF. Default filters remove inactive, expired, and changed-unverified records; optional failures produce diagnostics without blocking lexical retrieval. Each `SearchHit` retains route contributions, rerank scores, and relation provenance for explainability.
 
 ## Dreaming Transactions
 
@@ -126,7 +131,7 @@ Every editable memory note can remain connected to immutable source evidence. Me
 
 ### Memory survives the harness
 
-Mneme owns its public API, provider transport, storage format, and retrieval pipeline. Gradus is one consumer, not the owner of the memory core.
+Mneme owns its public API, provider transport, storage format, and retrieval pipeline. A harness is a consumer, not the owner of the memory core.
 
 ### Recoverable by construction
 
@@ -231,16 +236,6 @@ The initial standalone snapshot reports:
 ```text
 173 passed, 1 skipped
 ```
-
-## Gradus Integration
-
-Mneme was extracted from Gradus while remaining harness-neutral. The dependency is:
-
-```text
-Gradus -> Mneme
-```
-
-Gradus owns the adapter: session evidence capture, memory tools, context injection, Web UI, permissions, and approvals. Mneme owns storage, retrieval, lifecycle, citations, and Dreaming.
 
 ## Current Limits
 

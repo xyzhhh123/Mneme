@@ -44,7 +44,7 @@ Abhängigkeiten zeigen in eine Richtung:
 ```text
 Host Harness -> Mneme Adapter -> Mneme public API
 
-Mneme -X-> Gradus or any concrete harness
+Mneme -X-> jeder konkrete Harness
 ```
 
 ## Lifecycle des Gedächtnisses
@@ -85,8 +85,13 @@ Markdown und Evidence sind dauerhafte auditierbare Daten; SQLite-Indizes sind wi
 | `semantic_memory` | Memory-Vektoren | Semantischer und synonymbasierter Recall |
 | `semantic_evidence` | Evidence-Event-Vektoren | Semantischer Event-Recall |
 | `semantic_element` | Element-Vektoren | Feingranularer UI- und Struktur-Recall |
+| `memory_recent` | Memory-Units in einem expliziten Zeitfenster | Recall nach Memory-Aktualisierungszeit |
+| `evidence_recent` | Evidence-Events in einem expliziten Zeitfenster | Recall nach Event-Zeit |
+| `memory_hierarchy` | Eltern, Kinder und Geschwister von Markdown-Headings | Expansion auf Abschnittsebene |
+| `memory_graph` | Links, Backlinks und explizite Supersession | Relationsbasierte Expansion |
+| `evidence_hierarchy` | Parent-Events und atomare Elemente | Evidence-Expansion für Eltern und Geschwister |
 
-Route-Budgets begrenzen Kandidaten; lexikalische und semantische Rankings werden per RRF fusioniert. Filter entfernen inaktive, abgelaufene und geänderte-unverifizierte Datensätze; semantische Fehler erzeugen Diagnostik ohne den lexikalischen Pfad zu blockieren. Jeder `SearchHit` behält seine Route-Beiträge.
+Route-Budgets begrenzen Kandidaten; lexikalische, semantische, zeitliche, hierarchische und Graph-Rankings werden per RRF fusioniert; ein optionaler Reranker verarbeitet nur ein begrenztes Top-N nach RRF. Filter entfernen inaktive, abgelaufene und geänderte-unverifizierte Datensätze; optionale Fehler erzeugen Diagnostik ohne den lexikalischen Pfad zu blockieren. Jeder `SearchHit` behält Route-Beiträge, Rerank-Scores und Relationsherkunft.
 
 ## Dreaming-Transaktionen
 
@@ -126,7 +131,7 @@ Jede bearbeitbare Notiz kann mit unveränderlicher Quellenevidenz verbunden blei
 
 ### Gedächtnis überlebt den Harness
 
-Mneme besitzt seine öffentliche API, Provider-Transport, Speicherformat und Retrieval-Pipeline. Gradus ist ein Konsument, nicht der Eigentümer des Memory-Kerns.
+Mneme besitzt seine öffentliche API, Provider-Transport, Speicherformat und Retrieval-Pipeline. Der Harness ist ein Konsument, nicht der Eigentümer des Memory-Kerns.
 
 ### Konstruktiv wiederherstellbar
 
@@ -231,16 +236,6 @@ Lokales Ergebnis des ersten eigenständigen Snapshots:
 ```text
 173 passed, 1 skipped
 ```
-
-## Gradus-Integration
-
-Mneme wurde harness-neutral aus Gradus extrahiert. Die Abhängigkeit ist:
-
-```text
-Gradus -> Mneme
-```
-
-Gradus besitzt den Adapter: Evidence-Erfassung, Memory-Tools, Kontextinjektion, Web-UI, Berechtigungen und Freigaben. Mneme besitzt Speicherung, Retrieval, Lifecycle, Citations und Dreaming.
 
 ## Aktuelle Grenzen
 
