@@ -13,4 +13,5 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --dev --python 3.13
+      - run: uv run python scripts/check_readmes.py
       - run: uv run pytest -q

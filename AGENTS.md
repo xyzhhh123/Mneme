@@ -22,6 +22,7 @@ docs/           design notes and benchmark research
 ```bash
 uv sync --dev
 uv run pytest -q
+uv run python scripts/check_readmes.py
 uv run pytest -q mneme/tests/test_evaluation.py
 ```
 

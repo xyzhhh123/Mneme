@@ -10,56 +10,71 @@
 ![License MIT](https://img.shields.io/badge/license-MIT-3da639?style=flat-square)
 ![Status alpha](https://img.shields.io/badge/status-alpha-f0a24a?style=flat-square)
 
-**Evidence-led long-term memory for AI agents.**
+**面向 AI Agent 的证据驱动长期记忆系统。**
 
-Mneme gives an agent durable memory without owning the agent. It stores raw
-evidence, maintains auditable memory notes, rebuilds search indexes, retrieves
-exact sources, and consolidates experience with transactional Dreaming.
+Mneme 把 Agent 应该长期记住的内容保存下来，并在以后通过证据重新找回。它是记忆运行时，不是 Agent 循环本身。
 
-[Why Mneme](#why-mneme) · [Quick start](#quick-start) · [Architecture](#architecture) · [Python API](#python-api) · [Evaluation](#evaluation) · [Documentation](#documentation)
+[English](docs/readme/en.md) · [中文](README.md) · [日本語](docs/readme/ja.md) · [한국어](docs/readme/ko.md) · [Español](docs/readme/es.md) · [Français](docs/readme/fr.md) · [Deutsch](docs/readme/de.md)
 
 </div>
 
-Mneme is a memory runtime, not a chat shell or agent loop. The host harness
-owns turns, tools, context injection, permissions, and model selection. Mneme
-owns the durable memory state behind those decisions.
+Mneme 为 Agent 提供持久记忆，但不接管 Agent。宿主 Harness 负责轮次、工具、权限、上下文注入和模型选择；Mneme 负责这些决策背后的长期状态。
 
-## Why Mneme
+## 架构
 
-### Evidence before belief
+```text
+┌─────────────────────────────────────────────────────────────┐
+│ Host Harness                                                │
+│ Agent 循环 · 工具 · 权限 · 上下文注入                       │
+└──────────────────────────────┬──────────────────────────────┘
+                               │ Harness Adapter
+┌──────────────────────────────▼──────────────────────────────┐
+│ Mneme 公共 API                                              │
+├─────────────────────────────────────────────────────────────┤
+│ MnemeCore · RetrievalService · BootstrapBuilder · Usage     │
+├──────────────────────┬──────────────────────┬───────────────┤
+│ Domain / Lifecycle   │ Storage / Snapshot   │ Mneme AI       │
+│ Evidence / Notes     │ SQLite / Markdown    │ Provider 层    │
+│ Retrieval / Index    │ Dreaming Scheduler   │ Streaming      │
+└──────────────────────┴──────────────────────┴───────────────┘
+```
 
-Every useful claim can remain connected to immutable source evidence. Memory
-can be revised independently of the evidence that justified it.
+依赖方向只有一个：
 
-### Memory survives the harness
+```text
+Host Harness -> Mneme Adapter -> Mneme 公共 API
 
-Mneme has its own public API, provider transport, storage format, and retrieval
-pipeline. Gradus is one consumer, not the owner. Replacing the host harness
-does not require migrating the memory core.
+Mneme -X-> Gradus 或任何具体 Harness
+```
 
-### Recoverable by construction
+## 为什么是 Mneme
 
-Markdown notes, SQLite indexes, lifecycle metadata, revision history,
-tombstones, generation checks, and Dreaming snapshots make the system
-inspectable and recoverable rather than an opaque embedding bucket.
+### 先证据，后结论
 
-## What It Provides
+每条可修改的记忆都可以关联不可变的原始证据。记忆正文可以演进，但支撑它的来源保留下来，便于核查。
 
-- Append-only evidence for user requests, agent turns, tool results, and
-  host-supplied observations.
-- Markdown memory notes with revision, lifecycle, priority, validity, and
-  tombstone metadata.
-- Rebuildable SQLite FTS indexes with optional semantic retrieval.
-- Bounded bootstrap context and exact line-addressed reads.
-- Memory citations and retrieval/usage accounting.
-- Transactional Dreaming with scheduler leases, retries, and crash recovery.
-- A harness-neutral AI layer for Anthropic, Gemini, OpenAI-compatible, and
-  OpenAI Responses endpoints.
-- Deterministic release-gate evaluation and LongMemEval-V2 tooling.
+### 记忆不依附某个 Harness
 
-## Quick Start
+Mneme 有自己的公共 API、Provider 传输、存储格式和检索管线。Gradus 只是消费方之一，不是记忆核心的所有者。
 
-Mneme requires Python 3.13 or newer.
+### 默认可恢复
+
+Markdown 笔记、SQLite 索引、生命周期、修订历史、tombstone、generation 检查和 Dreaming snapshot，让系统可检查、可重建，而不是一个不透明的 embedding 仓库。
+
+## 提供什么
+
+- append-only evidence：用户请求、Agent 轮次、工具结果和宿主提供的观察。
+- Markdown 记忆笔记：修订、生命周期、优先级、有效期和 tombstone 元数据。
+- 可重建 SQLite FTS 索引，以及可选的语义检索。
+- 有界 Bootstrap 上下文和精确行号读取。
+- 记忆 citation 与检索/使用计量。
+- 带调度租约、重试和崩溃恢复的事务式 Dreaming。
+- 独立的 Mneme AI 层，支持 Anthropic、Gemini、OpenAI-compatible 和 OpenAI Responses。
+- 确定性 release-gate 评估和 LongMemEval-V2 工具。
+
+## 快速开始
+
+Mneme 需要 Python 3.13 或更高版本。
 
 ```bash
 git clone https://github.com/xyzhhh123/Mneme.git
@@ -68,13 +83,13 @@ uv sync --dev
 uv run pytest -q
 ```
 
-Use Mneme from another project:
+在其他项目中安装：
 
 ```bash
 uv add git+https://github.com/xyzhhh123/Mneme.git
 ```
 
-Create and index a durable note:
+创建并索引一条持久记忆：
 
 ```python
 from mneme import MemoryIndex, MemoryScope, MemoryStore, ScopeWorkspace
@@ -91,119 +106,43 @@ store.create_note(
 MemoryIndex(workspace).rebuild(store)
 ```
 
-Search memory and return exact excerpts:
-
-```python
-from mneme import (
-    EvidenceIndex,
-    RetrievalService,
-    SearchDomain,
-    SearchRequest,
-)
-
-evidence = EvidenceIndex(workspace)
-evidence.rebuild()
-retrieval = RetrievalService(store, MemoryIndex(workspace), evidence)
-
-results = retrieval.search(
-    SearchRequest(
-        query="pnpm",
-        domain=SearchDomain.MEMORY,
-        limit=5,
-        excerpt_chars=400,
-    )
-)
-
-for hit in results.hits:
-    print(hit.note_id, hit.line_start, hit.excerpt)
-```
-
-Indexes are derivatives. Durable notes and evidence remain authoritative and
-can be reindexed after external edits or upgrades.
-
-## Architecture
-
-```text
-┌─────────────────────────────────────────────────────────────┐
-│ Host harness                                                │
-│ agent loop · tools · permissions · context injection        │
-└──────────────────────────────┬──────────────────────────────┘
-                               │ harness adapter
-┌──────────────────────────────▼──────────────────────────────┐
-│ Mneme public API                                            │
-├─────────────────────────────────────────────────────────────┤
-│ MnemeCore · RetrievalService · BootstrapBuilder · Usage     │
-├──────────────────────┬──────────────────────┬───────────────┤
-│ Domain & lifecycle   │ Storage & snapshots  │ Mneme AI       │
-│ Evidence & notes     │ SQLite / Markdown    │ provider layer │
-│ Retrieval & indexes  │ Dreaming scheduler   │ streaming      │
-└──────────────────────┴──────────────────────┴───────────────┘
-```
-
-Dependency direction is one-way:
-
-```text
-host harness -> Mneme adapter -> Mneme public API
-
-Mneme -X-> Gradus or any other product harness
-```
-
-### Harness responsibilities
-
-- Capture session and tool events.
-- Decide what context enters the model request.
-- Expose memory tools and permission controls.
-- Enforce sandbox, approval, and lifecycle policy.
-- Own benchmark-specific control flow.
-
-### Mneme responsibilities
-
-- Scope isolation and durable memory state.
-- Evidence, notes, indexes, lifecycle, and citations.
-- Retrieval and bounded context assembly.
-- Dreaming transactions and scheduler recovery.
-- Provider transport for memory-owned model operations.
-
-## Memory Model
-
-| Layer | Purpose | Authority |
-| --- | --- | --- |
-| Evidence | Immutable observations from sessions, tools, and imports | Primary source |
-| Notes | Curated Markdown memory with revisions and lifecycle state | Interpreted memory |
-| Indexes | FTS and optional semantic retrieval representations | Rebuildable derivative |
-| Bootstrap | Budgeted memory map for the host context | Bounded projection |
-| Dreaming | Transactional consolidation from evidence into notes | Audited mutation |
-
-Lifecycle states include `active`, `stale`, `superseded`, `archived`, and
-`deleted`. Hard deletion increments generation state so stale projections and
-search results can be invalidated.
-
 ## Python API
 
-The main public entry points are:
+主要公共入口：
 
-- `ScopeWorkspace` and `scope_directory()`
+- `ScopeWorkspace` 与 `scope_directory()`
 - `MemoryStore`
-- `MemoryIndex` and `EvidenceIndex`
+- `MemoryIndex` 与 `EvidenceIndex`
 - `RetrievalService`
 - `BootstrapBuilder`
 - `UsageStore`
-- `DreamingEngine`, `DreamingService`, and `DreamingScheduler`
+- `DreamingEngine`、`DreamingService` 与 `DreamingScheduler`
 - `MnemeCore`
 - `mneme.ai.create_provider()`
 
-`MnemeCore` is the convenience facade when a host needs several services
-together. Lower-level callers can compose only what they need.
+宿主可以组合底层服务，也可以直接使用 `MnemeCore` 门面。
 
-## Evaluation
+## 记忆模型
 
-Run the deterministic release gate:
+| 层级 | 作用 | 权威性 |
+| --- | --- | --- |
+| Evidence | 保存会话、工具和外部导入的不可变观察 | 第一来源 |
+| Notes | 带修订和生命周期状态的 Markdown 记忆 | 解释后的记忆 |
+| Indexes | FTS 与可选语义检索表示 | 可重建派生数据 |
+| Bootstrap | 注入宿主上下文的有界记忆地图 | 有界投影 |
+| Dreaming | 从 Evidence 事务式整理 Notes | 审计后的变更 |
+
+生命周期包括 `active`、`stale`、`superseded`、`archived` 和 `deleted`。硬删除会递增 generation，使旧投影和搜索结果失效。
+
+## 评估
+
+运行确定性 release gate：
 
 ```bash
 uv run pytest -q mneme/tests/test_evaluation.py
 ```
 
-Or inspect its structured report:
+也可以直接查看结构化报告：
 
 ```python
 from mneme.evaluation import MemoryEvaluator
@@ -212,58 +151,48 @@ report = MemoryEvaluator().run()
 print(report.as_dict())
 ```
 
-The gate covers active-note retrieval, stale and deleted exclusion, scope
-isolation, evidence search, and bootstrap usage priority.
+评估覆盖 active note 检索、stale/deleted 排除、scope 隔离、evidence 搜索和 Bootstrap 使用优先级。
 
-LongMemEval-V2 adapters, route analysis, parallel execution, and release
-manifests live under [`bench/`](bench/README.md). They operate against an
-external benchmark checkout and remain separate from the memory core.
+LongMemEval-V2 适配器、路线分析、并行执行和 release manifest 位于 [`bench/`](bench/README.md)。它们针对外部 benchmark checkout 运行，不进入记忆核心。
 
-The initial standalone test suite reports:
+初始独立版本的本地测试结果：
 
 ```text
 173 passed, 1 skipped
 ```
 
-## Gradus Integration
+## Gradus 集成
 
-Mneme was extracted from Gradus after the memory core became harness-neutral.
-The dependency is:
+Mneme 从 Gradus 中拆出，并保持 Harness 中立。依赖方向是：
 
 ```text
 Gradus -> Mneme
 ```
 
-Gradus owns the adapter: session evidence capture, memory tools, context
-injection, Web UI, permissions, and approvals. Mneme owns storage, retrieval,
-lifecycle, citations, and Dreaming.
+Gradus 负责适配层：session evidence 捕获、记忆工具、上下文注入、Web UI、权限和审批。Mneme 负责存储、检索、生命周期、citation 和 Dreaming。
 
-## Current Limits
+## 当前限制
 
-- Retrieval is lexical-first; semantic recall depends on an embedding provider.
-- Each scope uses one SQLite database and is optimized for a single writer.
-- Dreaming's automatic trigger and multi-note scope consolidation are not
-  complete.
-- `MEMORY.md` is a maintained workspace representation but is not yet part of
-  every host bootstrap.
-- Safety scanning is rule-based, not a complete policy engine.
-- Performance at very large scopes still needs systematic benchmarking.
+- 检索以 lexical 为主；语义召回依赖 embedding provider。
+- 每个 scope 使用一个 SQLite，主要按单写者优化。
+- Dreaming 的自动触发和多 note scope consolidation 尚未完成。
+- `MEMORY.md` 是可维护表示，但还没有进入所有宿主的 Bootstrap。
+- 安全扫描是规则系统，不是完整策略引擎。
+- 超大 scope 的索引与查询性能仍需要系统 benchmark。
 
-## Documentation
+## 文档
 
-| Document | Contents |
+| 文档 | 内容 |
 | --- | --- |
-| [Design](docs/design.md) | Architecture, lifecycle, retrieval, Dreaming, and constraints |
-| [Benchmark guide](bench/README.md) | LongMemEval-V2 adapters and analysis tools |
-| [InsightMem notes](docs/insightmem.md) | Related memory-system research |
-| [Resurface notes](docs/resurface.md) | Retrieval-service research |
-| [Research index](docs/research/README.md) | Benchmark evidence and design audits |
+| [设计](docs/design.md) | 架构、生命周期、检索、Dreaming 与约束 |
+| [评测指南](bench/README.md) | LongMemEval-V2 适配器和分析工具 |
+| [InsightMem 笔记](docs/insightmem.md) | 相关记忆系统研究 |
+| [Resurface 笔记](docs/resurface.md) | 检索服务研究 |
+| [研究索引](docs/research/README.md) | Benchmark 证据与设计审计 |
 
-## Contributing
+## 贡献
 
-Keep memory-domain logic inside `mneme/`, harness behavior inside adapters,
-and benchmark control flow inside `bench/`. Add tests for lifecycle,
-persistence, retrieval, and failure recovery when changing those contracts.
+记忆领域逻辑放在 `mneme/`，Harness 行为放在适配层，benchmark 控制流放在 `bench/`。修改这些契约时，应同步补充生命周期、持久化、检索和故障恢复测试。
 
 ## License
 

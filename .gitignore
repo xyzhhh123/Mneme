@@ -28,5 +28,6 @@ bench/build-context/
 # Editors and OS files
 .idea/
 .vscode/
+.tmp/
 .DS_Store
 Thumbs.db
