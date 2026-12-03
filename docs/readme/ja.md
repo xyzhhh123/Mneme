@@ -58,6 +58,29 @@ Mneme -X-> 任意の具体的な Harness
 7. セッション終了時に `seal_session()` を呼び、evidence を再構築して Dreaming を enqueue します。
 8. Dreaming は generation 検証済み patch を note、index、Bootstrap に適用します。
 
+```mermaid
+sequenceDiagram
+    participant H as Host Harness
+    participant M as Mneme
+    participant W as Workspace
+    participant D as Dreaming
+    H->>M: start_session(scope_id)
+    M->>W: load visible notes
+    M-->>H: bounded Bootstrap
+    H->>W: append evidence
+    H->>M: search(query)
+    M->>W: routes + visibility filters
+    M-->>H: hits + citations
+    H->>M: read(citation)
+    M-->>H: exact source + content hash
+    H->>M: seal_session()
+    M->>W: rebuild evidence index
+    M->>D: queue Dreaming job
+    D->>W: snapshot + validate patch
+    D->>W: commit notes and indexes
+    D-->>M: generation update
+```
+
 ## データレイアウト
 
 ```text
@@ -93,6 +116,19 @@ Markdown と evidence は監査可能な永続データで、SQLite index は再
 
 route budget が候補数を制限し、lexical、semantic、temporal、hierarchy、graph の順位を RRF で融合します。任意の reranker は RRF 後の bounded top-N だけを処理します。inactive、expired、変更後に未検証の record は除外され、任意機能の failure は diagnostic のみを返して lexical route を止めません。各 `SearchHit` は説明用の route contribution、rerank score、relation provenance を保持します。
 
+```mermaid
+flowchart LR
+    Q["Query"] --> R["Candidate routes<br/>FTS · semantic · temporal · hierarchy · graph"]
+    R --> F["RRF fusion"]
+    F --> X{"Reranker enabled?"}
+    X -->|yes| RR["Bounded top-N rerank"]
+    X -->|no| S["Deterministic selection"]
+    RR --> S
+    S --> D["Visibility + source dedupe"]
+    D --> N["Optional neighbor expansion"]
+    N --> P["Page + diagnostics"]
+```
+
 ## Dreaming トランザクション
 
 Dreaming は二段階です。
@@ -104,6 +140,22 @@ Dreaming は二段階です。
 5. per-scope lease が二重 worker を防ぎ、timeout/crash は stale patch の再適用ではなく repair に移します。
 
 モデルは候補だけを提案し、状態遷移、競合検査、最終 commit は決定的なコードが担当します。
+
+```mermaid
+sequenceDiagram
+    participant A as Stage A
+    participant B as Stage B
+    participant S as Snapshot + Store
+    participant I as Indexes
+    A->>S: read session evidence
+    A->>B: candidate patch
+    B->>S: verify generation, refs, lifecycle
+    B->>S: capture rollback snapshot
+    B->>S: apply patch in one transaction under scope lock
+    S->>I: rebuild affected indexes
+    I-->>B: new generation
+    B-->>A: applied receipt or repair
+```
 
 ## Harness 契約
 

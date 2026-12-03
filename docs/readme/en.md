@@ -58,6 +58,29 @@ Mneme -X-> any concrete harness
 7. On session completion the host calls `seal_session()` to rebuild evidence and queue Dreaming.
 8. Dreaming applies a generation-checked patch to notes, indexes, and later Bootstrap.
 
+```mermaid
+sequenceDiagram
+    participant H as Host Harness
+    participant M as Mneme
+    participant W as Workspace
+    participant D as Dreaming
+    H->>M: start_session(scope_id)
+    M->>W: load visible notes
+    M-->>H: bounded Bootstrap
+    H->>W: append evidence
+    H->>M: search(query)
+    M->>W: routes + visibility filters
+    M-->>H: hits + citations
+    H->>M: read(citation)
+    M-->>H: exact source + content hash
+    H->>M: seal_session()
+    M->>W: rebuild evidence index
+    M->>D: queue Dreaming job
+    D->>W: snapshot + validate patch
+    D->>W: commit notes and indexes
+    D-->>M: generation update
+```
+
 ## Data Layout
 
 ```text
@@ -93,6 +116,19 @@ Markdown and evidence are durable reviewable data; SQLite indexes are rebuildabl
 
 Route budgets bound candidates, and lexical, semantic, temporal, hierarchy, and graph rankings are fused with RRF; an optional reranker only touches a bounded top-N after RRF. Default filters remove inactive, expired, and changed-unverified records; optional failures produce diagnostics without blocking lexical retrieval. Each `SearchHit` retains route contributions, rerank scores, and relation provenance for explainability.
 
+```mermaid
+flowchart LR
+    Q["Query"] --> R["Candidate routes<br/>FTS · semantic · temporal · hierarchy · graph"]
+    R --> F["RRF fusion"]
+    F --> X{"Reranker enabled?"}
+    X -->|yes| RR["Bounded top-N rerank"]
+    X -->|no| S["Deterministic selection"]
+    RR --> S
+    S --> D["Visibility + source dedupe"]
+    D --> N["Optional neighbor expansion"]
+    N --> P["Page + diagnostics"]
+```
+
 ## Dreaming Transactions
 
 Dreaming has two stages:
@@ -104,6 +140,22 @@ Dreaming has two stages:
 5. A per-scope lease prevents double workers; timeouts and crashes turn running jobs into repairs instead of replaying stale patches.
 
 The model proposes candidates. Deterministic code owns transitions, conflict checks, and final commits.
+
+```mermaid
+sequenceDiagram
+    participant A as Stage A
+    participant B as Stage B
+    participant S as Snapshot + Store
+    participant I as Indexes
+    A->>S: read session evidence
+    A->>B: candidate patch
+    B->>S: verify generation, refs, lifecycle
+    B->>S: capture rollback snapshot
+    B->>S: apply patch in one transaction under scope lock
+    S->>I: rebuild affected indexes
+    I-->>B: new generation
+    B-->>A: applied receipt or repair
+```
 
 ## Harness Contract
 

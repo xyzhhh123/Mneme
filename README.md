@@ -58,6 +58,29 @@ Mneme -X-> 任何具体 Harness
 7. session 结束后，宿主调用 `seal_session()` 重建 evidence index 并排队 Dreaming。
 8. Dreaming 在 generation 保护下生成 patch，更新笔记、索引和 Bootstrap。
 
+```mermaid
+sequenceDiagram
+    participant H as Host Harness
+    participant M as Mneme
+    participant W as Workspace
+    participant D as Dreaming
+    H->>M: start_session(scope_id)
+    M->>W: load visible notes
+    M-->>H: bounded Bootstrap
+    H->>W: append evidence
+    H->>M: search(query)
+    M->>W: routes + visibility filters
+    M-->>H: hits + citations
+    H->>M: read(citation)
+    M-->>H: exact source + content hash
+    H->>M: seal_session()
+    M->>W: rebuild evidence index
+    M->>D: queue Dreaming job
+    D->>W: snapshot + validate patch
+    D->>W: commit notes and indexes
+    D-->>M: generation update
+```
+
 ## 数据布局
 
 ```text
@@ -93,6 +116,19 @@ Markdown 与 evidence 是可审查的持久数据；SQLite 索引是可重建派
 
 候选集由 route budget 控制，lexical、semantic、时间、层级和图关系排名使用 RRF 融合；可选 reranker 只在 RRF 后处理有界 top-N。默认过滤 inactive、expired 和正文 hash 已变化的未验证记录；可选能力失败只产生诊断，不阻断 lexical 主链路。最终的 `SearchHit` 保留 route contribution、重排分数和关系来源，便于解释为什么返回它。
 
+```mermaid
+flowchart LR
+    Q["Query"] --> R["Candidate routes<br/>FTS · semantic · temporal · hierarchy · graph"]
+    R --> F["RRF fusion"]
+    F --> X{"Reranker enabled?"}
+    X -->|yes| RR["Bounded top-N rerank"]
+    X -->|no| S["Deterministic selection"]
+    RR --> S
+    S --> D["Visibility + source dedupe"]
+    D --> N["Optional neighbor expansion"]
+    N --> P["Page + diagnostics"]
+```
+
 ## Dreaming 事务
 
 Dreaming 分为 Stage A 和 Stage B：
@@ -104,6 +140,22 @@ Dreaming 分为 Stage A 和 Stage B：
 5. 调度器使用 per-scope lease；超时或崩溃会把 running job 转为 repair，而不是重复应用旧 patch。
 
 模型只负责提出候选，状态转换、冲突检查和最终提交由确定性代码完成。
+
+```mermaid
+sequenceDiagram
+    participant A as Stage A
+    participant B as Stage B
+    participant S as Snapshot + Store
+    participant I as Indexes
+    A->>S: read session evidence
+    A->>B: candidate patch
+    B->>S: verify generation, refs, lifecycle
+    B->>S: capture rollback snapshot
+    B->>S: apply patch in one transaction under scope lock
+    S->>I: rebuild affected indexes
+    I-->>B: new generation
+    B-->>A: applied receipt or repair
+```
 
 ## Harness 接入契约
 

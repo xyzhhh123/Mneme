@@ -58,6 +58,29 @@ Mneme -X-> tout harness concret
 7. À la fin de session, le host appelle `seal_session()` pour reconstruire evidence et enfiler Dreaming.
 8. Dreaming applique un patch contrôlé par generation aux notes, index et Bootstrap.
 
+```mermaid
+sequenceDiagram
+    participant H as Host Harness
+    participant M as Mneme
+    participant W as Workspace
+    participant D as Dreaming
+    H->>M: start_session(scope_id)
+    M->>W: load visible notes
+    M-->>H: bounded Bootstrap
+    H->>W: append evidence
+    H->>M: search(query)
+    M->>W: routes + visibility filters
+    M-->>H: hits + citations
+    H->>M: read(citation)
+    M-->>H: exact source + content hash
+    H->>M: seal_session()
+    M->>W: rebuild evidence index
+    M->>D: queue Dreaming job
+    D->>W: snapshot + validate patch
+    D->>W: commit notes and indexes
+    D-->>M: generation update
+```
+
 ## Disposition des données
 
 ```text
@@ -93,6 +116,19 @@ Markdown et evidence sont des données durables auditables ; les index SQLite so
 
 Les route budgets bornent les candidats et les classements lexical, sémantique, temporel, hiérarchique et de graphe sont fusionnés par RRF ; un reranker optionnel ne traite qu'un top-N borné après RRF. Les filtres excluent les enregistrements inactifs, expirés ou modifiés sans vérification ; un échec optionnel produit un diagnostic sans bloquer lexical. Chaque `SearchHit` conserve ses contributions de route, scores de rerank et provenance de relation.
 
+```mermaid
+flowchart LR
+    Q["Query"] --> R["Candidate routes<br/>FTS · semantic · temporal · hierarchy · graph"]
+    R --> F["RRF fusion"]
+    F --> X{"Reranker enabled?"}
+    X -->|yes| RR["Bounded top-N rerank"]
+    X -->|no| S["Deterministic selection"]
+    RR --> S
+    S --> D["Visibility + source dedupe"]
+    D --> N["Optional neighbor expansion"]
+    N --> P["Page + diagnostics"]
+```
+
 ## Transactions Dreaming
 
 Dreaming possède deux étapes :
@@ -104,6 +140,22 @@ Dreaming possède deux étapes :
 5. Un lease par scope évite les workers doubles ; timeout ou crash transforme les jobs running en repairs au lieu de rejouer un patch obsolète.
 
 Le modèle propose des candidats. Le code déterministe gère transitions, conflits et commit final.
+
+```mermaid
+sequenceDiagram
+    participant A as Stage A
+    participant B as Stage B
+    participant S as Snapshot + Store
+    participant I as Indexes
+    A->>S: read session evidence
+    A->>B: candidate patch
+    B->>S: verify generation, refs, lifecycle
+    B->>S: capture rollback snapshot
+    B->>S: apply patch in one transaction under scope lock
+    S->>I: rebuild affected indexes
+    I-->>B: new generation
+    B-->>A: applied receipt or repair
+```
 
 ## Contrat du harness
 

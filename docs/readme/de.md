@@ -58,6 +58,29 @@ Mneme -X-> jeder konkrete Harness
 7. Bei Sessionende ruft der Host `seal_session()` auf, um Evidence neu zu bauen und Dreaming einzureihen.
 8. Dreaming wendet einen generation-geprüften Patch auf Notizen, Indexe und Bootstrap an.
 
+```mermaid
+sequenceDiagram
+    participant H as Host Harness
+    participant M as Mneme
+    participant W as Workspace
+    participant D as Dreaming
+    H->>M: start_session(scope_id)
+    M->>W: load visible notes
+    M-->>H: bounded Bootstrap
+    H->>W: append evidence
+    H->>M: search(query)
+    M->>W: routes + visibility filters
+    M-->>H: hits + citations
+    H->>M: read(citation)
+    M-->>H: exact source + content hash
+    H->>M: seal_session()
+    M->>W: rebuild evidence index
+    M->>D: queue Dreaming job
+    D->>W: snapshot + validate patch
+    D->>W: commit notes and indexes
+    D-->>M: generation update
+```
+
 ## Datenlayout
 
 ```text
@@ -93,6 +116,19 @@ Markdown und Evidence sind dauerhafte auditierbare Daten; SQLite-Indizes sind wi
 
 Route-Budgets begrenzen Kandidaten; lexikalische, semantische, zeitliche, hierarchische und Graph-Rankings werden per RRF fusioniert; ein optionaler Reranker verarbeitet nur ein begrenztes Top-N nach RRF. Filter entfernen inaktive, abgelaufene und geänderte-unverifizierte Datensätze; optionale Fehler erzeugen Diagnostik ohne den lexikalischen Pfad zu blockieren. Jeder `SearchHit` behält Route-Beiträge, Rerank-Scores und Relationsherkunft.
 
+```mermaid
+flowchart LR
+    Q["Query"] --> R["Candidate routes<br/>FTS · semantic · temporal · hierarchy · graph"]
+    R --> F["RRF fusion"]
+    F --> X{"Reranker enabled?"}
+    X -->|yes| RR["Bounded top-N rerank"]
+    X -->|no| S["Deterministic selection"]
+    RR --> S
+    S --> D["Visibility + source dedupe"]
+    D --> N["Optional neighbor expansion"]
+    N --> P["Page + diagnostics"]
+```
+
 ## Dreaming-Transaktionen
 
 Dreaming hat zwei Stufen:
@@ -104,6 +140,22 @@ Dreaming hat zwei Stufen:
 5. Ein Lease pro Scope verhindert doppelte Worker; Timeout oder Crash überführt laufende Jobs in Reparatur statt alte Patches erneut anzuwenden.
 
 Das Modell schlägt Kandidaten vor. Deterministischer Code kontrolliert Übergänge, Konflikte und den finalen Commit.
+
+```mermaid
+sequenceDiagram
+    participant A as Stage A
+    participant B as Stage B
+    participant S as Snapshot + Store
+    participant I as Indexes
+    A->>S: read session evidence
+    A->>B: candidate patch
+    B->>S: verify generation, refs, lifecycle
+    B->>S: capture rollback snapshot
+    B->>S: apply patch in one transaction under scope lock
+    S->>I: rebuild affected indexes
+    I-->>B: new generation
+    B-->>A: applied receipt or repair
+```
 
 ## Harness-Vertrag
 
