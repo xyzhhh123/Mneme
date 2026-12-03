@@ -10,6 +10,7 @@ from .rerank import (
 )
 from .types import (
     ReadResult,
+    RelationContribution,
     RouteDiagnostic,
     RouteContribution,
     SearchDomain,
@@ -20,6 +21,7 @@ from .types import (
 
 __all__ = [
     "ReadResult",
+    "RelationContribution",
     "CandidateReranker",
     "RerankCandidate",
     "RerankOutcome",

@@ -109,12 +109,15 @@ def apply_rerank_scores(
     reranked: list[tuple[int, SearchHit]] = []
     for index, (hit, semantic_score) in enumerate(zip(hits, scores)):
         rrf_score = hit.score
-        semantic_normalized = normalized_rrf[index]
-        if (
+        valid_score = (
             semantic_score is not None
             and math.isfinite(semantic_score)
-        ):
-            semantic_normalized = (max(-1.0, min(1.0, semantic_score)) + 1.0) / 2.0
+        )
+        semantic_normalized = (
+            (max(-1.0, min(1.0, semantic_score)) + 1.0) / 2.0
+            if valid_score
+            else normalized_rrf[index]
+        )
         blended = (
             normalized_rrf[index] * (1.0 - weight)
             + semantic_normalized * weight
@@ -124,14 +127,16 @@ def apply_rerank_scores(
                 index,
                 replace(
                     hit,
-                    score=score_floor + blended,
+                    score=score_floor + (
+                        blended if valid_score else normalized_rrf[index]
+                    ),
                     rrf_score=(
                         rrf_score
                         if hit.rrf_score is None
                         else hit.rrf_score
                     ),
-                    rerank_score=semantic_score,
-                    rerank_applied=True,
+                    rerank_score=semantic_score if valid_score else None,
+                    rerank_applied=valid_score,
                 ),
             )
         )

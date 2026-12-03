@@ -30,6 +30,16 @@ class RouteContribution:
 
 
 @dataclass(frozen=True, slots=True)
+class RelationContribution:
+    """Explain one hierarchy or graph edge that produced a candidate."""
+
+    route: str
+    related_to: str
+    relation_kind: str
+    score: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class RouteDiagnostic:
     """Operational outcome for one optional retrieval route."""
 
@@ -181,6 +191,7 @@ class SearchHit:
     rerank_applied: bool = False
     related_to: str | None = None
     relation_kind: str | None = None
+    relations: tuple[RelationContribution, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

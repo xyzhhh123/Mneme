@@ -65,6 +65,16 @@ query
 所有新增能力都通过 `RetrievalPolicy` 显式启用。关闭时，原有六路由、生命周期过滤、
 分页和读取契约保持不变。
 
+实现后的硬化约束：
+
+- graph target 重新应用时间窗口和 `path_prefix`；
+- relation seed 使用固定 `relation_seed_limit`，不随分页游标增长；
+- `note_links` 带 generation 和 weight，过期关系不参与查询；
+- RRF 独立聚合 `RelationContribution`，重复命中不会丢失关系来源；
+- reranker 的 top-N 受 `maximum_candidates` 约束，坏回包和 provider 异常默认
+  fail open，缺失向量不标记为已重排；
+- temporal、hierarchy、graph 和 rerank 都提供 latency 诊断。
+
 ## 目标管线
 
 三个阶段全部启用后的目标流程：
@@ -340,6 +350,7 @@ seed lexical / semantic hits
 | `hierarchy_depth` | `1` | 首版最大层级展开深度 |
 | `hierarchy_route_limit` | `8` | 每条层级 route 的候选预算 |
 | `graph_route_limit` | `8` | 每条图 route 的候选预算 |
+| `relation_seed_limit` | `32` | 跨分页稳定的关系 seed 上限 |
 
 如果路由需要按关系类型进一步限制，应使用显式 allowlist，而不是在 SQL 或排序函数中写死
 业务判断。

@@ -78,6 +78,7 @@ class RetrievalPolicy:
     hierarchy_depth: int = 1
     hierarchy_route_limit: int = 8
     graph_route_limit: int = 8
+    relation_seed_limit: int = 32
 
     @classmethod
     def from_mapping(
@@ -170,6 +171,7 @@ class RetrievalPolicy:
                 value.get("hierarchy_route_limit", 8)
             ),
             graph_route_limit=int(value.get("graph_route_limit", 8)),
+            relation_seed_limit=int(value.get("relation_seed_limit", 32)),
         )
 
     def __post_init__(self) -> None:
@@ -251,6 +253,10 @@ class RetrievalPolicy:
             raise InvalidRecordError(
                 "rerank_top_n must be positive when reranking is enabled"
             )
+        if self.rerank_enabled and self.rerank_top_n > self.maximum_candidates:
+            raise InvalidRecordError(
+                "rerank_top_n cannot exceed maximum_candidates"
+            )
         if not isinstance(self.temporal_enabled, bool):
             raise InvalidRecordError("temporal_enabled must be a boolean")
         if (
@@ -280,6 +286,7 @@ class RetrievalPolicy:
         for value, name in (
             (self.hierarchy_route_limit, "hierarchy_route_limit"),
             (self.graph_route_limit, "graph_route_limit"),
+            (self.relation_seed_limit, "relation_seed_limit"),
         ):
             if (
                 isinstance(value, bool)
@@ -287,6 +294,10 @@ class RetrievalPolicy:
                 or value < 1
             ):
                 raise InvalidRecordError(f"{name} must be positive")
+        if self.relation_seed_limit > self.maximum_candidates:
+            raise InvalidRecordError(
+                "relation_seed_limit cannot exceed maximum_candidates"
+            )
         if not isinstance(self.enabled_routes, tuple) or any(
             not isinstance(route, str) for route in self.enabled_routes
         ):

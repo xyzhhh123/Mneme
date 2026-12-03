@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import sqlite3
 
 import pytest
 
@@ -13,6 +14,7 @@ from mneme import (
     RetrievalService,
     ScopeWorkspace,
     SearchDomain,
+    SearchHit,
     SearchRequest,
     SemanticIndex,
 )
@@ -37,6 +39,18 @@ class FailingReranker:
     def rerank(self, query, candidates, *, deadline, max_backfill):
         del query, candidates, deadline, max_backfill
         raise EmbeddingUnavailable("rerank provider unavailable")
+
+
+class TimeoutReranker:
+    def rerank(self, query, candidates, *, deadline, max_backfill):
+        del query, candidates, deadline, max_backfill
+        raise EmbeddingUnavailable("rerank deadline exceeded")
+
+
+class WrongScoreCountReranker:
+    def rerank(self, query, candidates, *, deadline, max_backfill):
+        del query, candidates, deadline, max_backfill
+        return RerankOutcome((1.0,))
 
 
 class ConceptEmbedder:
@@ -97,12 +111,17 @@ def search(
     domain: SearchDomain = SearchDomain.MEMORY,
     after: datetime | None = None,
     before: datetime | None = None,
+    path_prefix: str | None = None,
+    limit: int = 5,
+    cursor: int = 0,
 ) -> SearchRequest:
     return SearchRequest(
         query=query,
         domain=domain,
-        limit=5,
+        limit=limit,
         excerpt_chars=120,
+        cursor=cursor,
+        path_prefix=path_prefix,
         after=after,
         before=before,
     )
@@ -143,6 +162,7 @@ def test_post_rrf_reranker_can_reorder_fused_hits(tmp_path: Path) -> None:
         item for item in results.route_diagnostics if item.route == "rerank"
     )
     assert diagnostic.status == "ok"
+    assert diagnostic.latency_ms is not None
     assert diagnostic.candidate_count == 2
     assert diagnostic.scored_count == 2
 
@@ -204,6 +224,72 @@ def test_rerank_failure_can_be_fail_closed(tmp_path: Path) -> None:
         service.search(search("shared"))
 
 
+def test_rerank_timeout_is_reported_and_fails_open(tmp_path: Path) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("memory_fts",),
+            rerank_enabled=True,
+        ),
+        reranker=TimeoutReranker(),
+    )
+    add_shared_notes(store, index)
+
+    results = service.search(search("shared"))
+
+    diagnostic = next(
+        item for item in results.route_diagnostics if item.route == "rerank"
+    )
+    assert diagnostic.status == "timeout"
+    assert [hit.note_id for hit in results.hits] == ["a", "b", "c"]
+
+
+def test_rerank_wrong_score_count_fails_open(tmp_path: Path) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("memory_fts",),
+            rerank_enabled=True,
+        ),
+        reranker=WrongScoreCountReranker(),
+    )
+    add_shared_notes(store, index)
+
+    results = service.search(search("shared"))
+
+    diagnostic = next(
+        item for item in results.route_diagnostics if item.route == "rerank"
+    )
+    assert diagnostic.status == "unavailable"
+    assert "wrong score count" in diagnostic.message
+    assert [hit.note_id for hit in results.hits] == ["a", "b", "c"]
+
+
+def test_missing_rerank_score_is_not_marked_applied(tmp_path: Path) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("memory_fts",),
+            rerank_enabled=True,
+            rerank_top_n=3,
+        ),
+        reranker=FixedReranker((1.0, None, None)),
+    )
+    add_shared_notes(store, index)
+
+    results = service.search(search("shared"))
+
+    assert [hit.rerank_applied for hit in results.hits] == [
+        True,
+        False,
+        False,
+    ]
+    diagnostic = next(
+        item for item in results.route_diagnostics if item.route == "rerank"
+    )
+    assert diagnostic.scored_count == 1
+
+
 def test_disabled_rerank_does_not_call_reranker(tmp_path: Path) -> None:
     reranker = FixedReranker((1.0, 1.0, 1.0))
     store, index, _, service = make_service(
@@ -251,6 +337,7 @@ def test_semantic_reranker_uses_memory_vector_cache(tmp_path: Path) -> None:
         item for item in results.route_diagnostics if item.route == "rerank"
     )
     assert diagnostic.status == "ok"
+    assert diagnostic.latency_ms is not None
     assert diagnostic.query_embedding_ms is not None
 
 
@@ -261,6 +348,19 @@ def test_rerank_policy_validation() -> None:
         RetrievalPolicy(rerank_weight=1.1)
     with pytest.raises(InvalidRecordError):
         RetrievalPolicy(rerank_timeout_seconds=0)
+    with pytest.raises(InvalidRecordError):
+        RetrievalPolicy(
+            minimum_candidates=5,
+            maximum_candidates=10,
+            rerank_enabled=True,
+            rerank_top_n=11,
+        )
+    with pytest.raises(InvalidRecordError):
+        RetrievalPolicy(
+            minimum_candidates=5,
+            maximum_candidates=10,
+            relation_seed_limit=11,
+        )
 
 
 def test_memory_recent_route_orders_explicit_window(tmp_path: Path) -> None:
@@ -304,6 +404,7 @@ def test_memory_recent_route_orders_explicit_window(tmp_path: Path) -> None:
         if item.route == "memory_recent"
     )
     assert diagnostic.status == "ok"
+    assert diagnostic.latency_ms is not None
 
 
 def test_evidence_recent_route_orders_explicit_window(tmp_path: Path) -> None:
@@ -475,6 +576,7 @@ def test_memory_hierarchy_enters_rrf_with_parent_and_sibling(
         if item.route == "memory_hierarchy"
     )
     assert diagnostic.status == "ok"
+    assert diagnostic.latency_ms is not None
 
 
 def test_memory_graph_follows_links_and_backlinks(tmp_path: Path) -> None:
@@ -517,6 +619,200 @@ def test_memory_graph_follows_links_and_backlinks(tmp_path: Path) -> None:
         hit.relation_kind for hit in graph_hits
     } == {"link", "backlink"}
     assert all(hit.related_to is not None for hit in graph_hits)
+    diagnostic = next(
+        item
+        for item in results.route_diagnostics
+        if item.route == "memory_graph"
+    )
+    assert diagnostic.latency_ms is not None
+
+
+def test_memory_graph_applies_path_and_time_filters(tmp_path: Path) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("memory_fts", "memory_graph"),
+            graph_enabled=True,
+        ),
+    )
+    store.create_note(
+        "notes/allowed/a.md",
+        "# A\n\nbridge needle\n\n"
+        "See [Outside](../outside/b.md), [Recent](recent.md), [Old](old.md).",
+        note_id="a",
+        now=NOW,
+    )
+    store.create_note(
+        "notes/outside/b.md",
+        "# Outside\n\noutside body",
+        note_id="b",
+        now=NOW,
+    )
+    store.create_note(
+        "notes/allowed/recent.md",
+        "# Recent\n\nrecent body",
+        note_id="recent",
+        now=NOW,
+    )
+    store.create_note(
+        "notes/allowed/old.md",
+        "# Old\n\nold body",
+        note_id="old",
+        now=NOW - timedelta(days=2),
+    )
+    index.rebuild(store)
+
+    results = service.search(
+        search(
+            "needle",
+            path_prefix="notes/allowed",
+            after=NOW - timedelta(hours=1),
+            before=NOW + timedelta(hours=1),
+        )
+    )
+
+    graph_hits = [
+        hit
+        for hit in results.hits
+        if "memory_graph" in {route.route for route in hit.routes}
+    ]
+    assert {hit.note_id for hit in graph_hits} == {"recent"}
+
+
+def test_duplicate_lexical_and_graph_hit_keeps_relation_provenance(
+    tmp_path: Path,
+) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("memory_fts", "memory_graph"),
+            graph_enabled=True,
+        ),
+    )
+    store.create_note(
+        "notes/a.md",
+        "# A\n\nshared bridge\n\nSee [B](b.md).",
+        note_id="a",
+        now=NOW,
+    )
+    store.create_note(
+        "notes/b.md",
+        "# B\n\nshared target",
+        note_id="b",
+        now=NOW,
+    )
+    index.rebuild(store)
+
+    results = service.search(search("shared"))
+
+    hit = next(item for item in results.hits if item.note_id == "b")
+    assert {route.route for route in hit.routes} == {
+        "memory_fts",
+        "memory_graph",
+    }
+    assert hit.related_to is not None
+    assert hit.relation_kind == "link"
+    assert any(
+        relation.route == "memory_graph"
+        and relation.related_to == hit.related_to
+        and relation.relation_kind == "link"
+        for relation in hit.relations
+    )
+
+
+def test_relation_seed_set_is_cursor_independent(tmp_path: Path) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("memory_graph",),
+            graph_enabled=True,
+            relation_seed_limit=1,
+        ),
+    )
+    for name in ("one", "two"):
+        store.create_note(
+            f"notes/{name}.md",
+            f"# {name}\n\nshared\n\nSee [Target](target-{name}.md).",
+            note_id=name,
+            now=NOW,
+        )
+        store.create_note(
+            f"notes/target-{name}.md",
+            f"# Target {name}\n\ntarget body",
+            note_id=f"target-{name}",
+            now=NOW,
+        )
+    index.rebuild(store)
+    coarse = (
+        SearchHit(
+            domain=SearchDomain.MEMORY,
+            source_id="one",
+            note_id="one",
+            path="notes/one.md",
+            excerpt="shared",
+            score=1.0,
+            content_hash="a" * 64,
+        ),
+        SearchHit(
+            domain=SearchDomain.MEMORY,
+            source_id="two",
+            note_id="two",
+            path="notes/two.md",
+            excerpt="shared",
+            score=0.9,
+            content_hash="b" * 64,
+        ),
+    )
+
+    first, _ = service._memory_graph_hits(
+        coarse,
+        search("shared", limit=1, cursor=0),
+        now=NOW,
+    )
+    second, _ = service._memory_graph_hits(
+        coarse,
+        search("shared", limit=1, cursor=1),
+        now=NOW,
+    )
+
+    assert {hit.note_id for hit in first} == {"target-one"}
+    assert {hit.note_id for hit in second} == {"target-one"}
+
+
+def test_link_relation_generation_rejects_stale_rows(tmp_path: Path) -> None:
+    store, index, _, _ = make_service(tmp_path)
+    store.create_note(
+        "notes/a.md",
+        "# A\n\nSee [B](b.md).",
+        note_id="a",
+        now=NOW,
+    )
+    store.create_note(
+        "notes/b.md",
+        "# B\n\nbody",
+        note_id="b",
+        now=NOW,
+    )
+    index.rebuild(store)
+    generation = index.link_graph_generation()
+
+    relations = index.graph_relations(("a",), limit=10)
+    assert generation > 0
+    assert relations
+    assert relations[0].generation == generation
+    assert relations[0].weight == 1.0
+
+    connection = sqlite3.connect(store.workspace.db_path)
+    try:
+        connection.execute(
+            "UPDATE note_links SET generation = ?",
+            (generation - 1,),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    assert index.graph_relations(("a",), limit=10) == ()
 
 
 def test_memory_graph_skips_invisible_target(tmp_path: Path) -> None:
@@ -662,6 +958,12 @@ def test_evidence_hierarchy_adds_child_elements_before_rrf(
         "evidence_hierarchy" in {route.route for route in hit.routes}
         for hit in element_hits
     )
+    diagnostic = next(
+        item
+        for item in results.route_diagnostics
+        if item.route == "evidence_hierarchy"
+    )
+    assert diagnostic.latency_ms is not None
 
 
 def test_relation_routes_are_absent_when_disabled(tmp_path: Path) -> None:

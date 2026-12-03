@@ -41,6 +41,7 @@ from .rerank import (
 )
 from .types import (
     ReadResult,
+    RelationContribution,
     RouteDiagnostic,
     RouteContribution,
     SearchDomain,
@@ -243,6 +244,11 @@ class RetrievalService:
             request.limit,
             request.cursor,
         )
+        if self._memory_relation_routes_active():
+            candidate_limit = max(
+                candidate_limit,
+                self.policy.relation_seed_limit,
+            )
         lexical_limit = self.policy.budget_for(
             "memory_fts",
             candidate_limit,
@@ -323,6 +329,7 @@ class RetrievalService:
             or not self.policy.route_enabled("memory_hierarchy")
         ):
             return (), ()
+        started = time.perf_counter()
         limit = self.policy.budget_for(
             "memory_hierarchy",
             self.policy.hierarchy_route_limit,
@@ -339,13 +346,17 @@ class RetrievalService:
                 float,
             ]
         ] = []
-        for seed_order, seed in enumerate(self._memory_relation_seeds(coarse, request)):
+        for seed_order, seed in enumerate(self._memory_relation_seeds(coarse)):
             if not seed.heading_path or seed.note_id is None:
                 continue
             record = self.store.get(seed.note_id)
             if record is None or not is_default_visible(record, now=now):
                 continue
+            if not _memory_record_matches_request(record, request):
+                continue
             for unit in self.index.units(seed.note_id):
+                if not _memory_unit_matches_request(unit, request):
+                    continue
                 relation = _heading_relation(
                     seed.heading_path,
                     unit.heading_path,
@@ -402,6 +413,7 @@ class RetrievalService:
                 route="memory_hierarchy",
                 status="ok" if hits else "empty",
                 candidate_count=len(hits),
+                latency_ms=(time.perf_counter() - started) * 1000,
             ),
         )
 
@@ -417,11 +429,12 @@ class RetrievalService:
             or not self.policy.route_enabled("memory_graph")
         ):
             return (), ()
+        started = time.perf_counter()
         limit = self.policy.budget_for(
             "memory_graph",
             self.policy.graph_route_limit,
         )
-        seeds = self._memory_relation_seeds(coarse, request)
+        seeds = self._memory_relation_seeds(coarse)
         seed_by_note: dict[str, SearchHit] = {}
         for seed in seeds:
             if seed.note_id is not None:
@@ -432,6 +445,7 @@ class RetrievalService:
                     route="memory_graph",
                     status="empty",
                     candidate_count=0,
+                    latency_ms=(time.perf_counter() - started) * 1000,
                 ),
             )
         relations = self.index.graph_relations(
@@ -455,10 +469,14 @@ class RetrievalService:
             record = self.store.get(relation.target_note_id)
             if record is None or not is_default_visible(record, now=now):
                 continue
+            if not _memory_record_matches_request(record, request):
+                continue
             seed = seed_by_note.get(relation.source_note_id)
             if seed is None:
                 continue
             for unit in self.index.units(relation.target_note_id):
+                if not _memory_unit_matches_request(unit, request):
+                    continue
                 unit_key = (
                     unit.note_id,
                     f"{unit.line_start}-{unit.line_end}",
@@ -487,19 +505,33 @@ class RetrievalService:
                 route="memory_graph",
                 status="ok" if hits else "empty",
                 candidate_count=len(hits),
+                latency_ms=(time.perf_counter() - started) * 1000,
             ),
         )
 
     def _memory_relation_seeds(
         self,
         coarse: tuple[SearchHit, ...],
-        request: SearchRequest,
     ) -> tuple[SearchHit, ...]:
-        maximum = max(1, request.cursor + request.limit)
         return tuple(
             hit
-            for hit in coarse[:maximum]
+            for hit in coarse[: self.policy.relation_seed_limit]
             if hit.domain is SearchDomain.MEMORY and hit.note_id is not None
+        )
+
+    def _memory_relation_routes_active(self) -> bool:
+        return (
+            self.policy.hierarchy_enabled
+            and self.policy.route_enabled("memory_hierarchy")
+        ) or (
+            self.policy.graph_enabled
+            and self.policy.route_enabled("memory_graph")
+        )
+
+    def _evidence_relation_routes_active(self) -> bool:
+        return (
+            self.policy.hierarchy_enabled
+            and self.policy.route_enabled("evidence_hierarchy")
         )
 
     def _memory_unit_hit(
@@ -514,6 +546,18 @@ class RetrievalService:
         related_to: str | None,
         relation_kind: str | None,
     ) -> SearchHit:
+        relations = (
+            (
+                RelationContribution(
+                    route=route,
+                    related_to=related_to,
+                    relation_kind=relation_kind,
+                    score=score,
+                ),
+            )
+            if related_to is not None and relation_kind is not None
+            else ()
+        )
         return SearchHit(
             domain=SearchDomain.MEMORY,
             source_id=unit.unit_id,
@@ -550,6 +594,7 @@ class RetrievalService:
             ),
             related_to=related_to,
             relation_kind=relation_kind,
+            relations=relations,
         )
 
     def _search_memory_lexical(
@@ -766,6 +811,11 @@ class RetrievalService:
             request.limit,
             request.cursor,
         )
+        if self._evidence_relation_routes_active():
+            candidate_limit = max(
+                candidate_limit,
+                self.policy.relation_seed_limit,
+            )
         event_limit = self.policy.budget_for(
             "evidence_event_fts",
             candidate_limit,
@@ -915,12 +965,14 @@ class RetrievalService:
             or not self.policy.route_enabled(route)
         ):
             return (), ()
+        started = time.perf_counter()
         if request.after is None or request.before is None:
             return (), (
                 RouteDiagnostic(
                     route=route,
                     status="empty",
                     message="temporal routing requires after and before",
+                    latency_ms=(time.perf_counter() - started) * 1000,
                 ),
             )
         if self.policy.temporal_window(request.after, request.before) is None:
@@ -932,6 +984,7 @@ class RetrievalService:
                         "temporal window exceeds "
                         f"{self.policy.temporal_max_window_days} days"
                     ),
+                    latency_ms=(time.perf_counter() - started) * 1000,
                 ),
             )
         if not match_query:
@@ -940,6 +993,7 @@ class RetrievalService:
                     route=route,
                     status="empty",
                     candidate_count=0,
+                    latency_ms=(time.perf_counter() - started) * 1000,
                 ),
             )
         limit = self.policy.budget_for(
@@ -965,6 +1019,7 @@ class RetrievalService:
                 route=route,
                 status="ok" if hits else "empty",
                 candidate_count=len(hits),
+                latency_ms=(time.perf_counter() - started) * 1000,
             ),
         )
 
@@ -978,14 +1033,14 @@ class RetrievalService:
             or not self.policy.route_enabled("evidence_hierarchy")
         ):
             return (), ()
+        started = time.perf_counter()
         limit = self.policy.budget_for(
             "evidence_hierarchy",
             self.policy.hierarchy_route_limit,
         )
-        maximum_seeds = max(1, request.cursor + request.limit)
         selected_seeds = tuple(
             seed
-            for seed in seeds[:maximum_seeds]
+            for seed in seeds[: self.policy.relation_seed_limit]
             if seed.domain is SearchDomain.EVIDENCE
             and seed.parent_source_id is not None
         )
@@ -1081,6 +1136,7 @@ class RetrievalService:
                 route="evidence_hierarchy",
                 status="ok" if hits else "empty",
                 candidate_count=len(hits),
+                latency_ms=(time.perf_counter() - started) * 1000,
             ),
         )
 
@@ -1095,6 +1151,18 @@ class RetrievalService:
         related_to: str | None,
         relation_kind: str | None,
     ) -> SearchHit:
+        relations = (
+            (
+                RelationContribution(
+                    route=route,
+                    related_to=related_to,
+                    relation_kind=relation_kind,
+                    score=score,
+                ),
+            )
+            if related_to is not None and relation_kind is not None
+            else ()
+        )
         return SearchHit(
             domain=SearchDomain.EVIDENCE,
             source_id=document.source_id,
@@ -1121,6 +1189,7 @@ class RetrievalService:
             ),
             related_to=related_to,
             relation_kind=relation_kind,
+            relations=relations,
         )
 
     def _evidence_element_hit(
@@ -1135,6 +1204,18 @@ class RetrievalService:
         related_to: str | None,
         relation_kind: str | None,
     ) -> SearchHit:
+        relations = (
+            (
+                RelationContribution(
+                    route=route,
+                    related_to=related_to,
+                    relation_kind=relation_kind,
+                    score=score,
+                ),
+            )
+            if related_to is not None and relation_kind is not None
+            else ()
+        )
         return SearchHit(
             domain=SearchDomain.EVIDENCE,
             source_id=element.element_id,
@@ -1172,6 +1253,7 @@ class RetrievalService:
             ),
             related_to=related_to,
             relation_kind=relation_kind,
+            relations=relations,
         )
 
     def _rerank_if_enabled(
@@ -1198,7 +1280,11 @@ class RetrievalService:
                 ),
             )
 
-        top_n = min(len(hits), self.policy.rerank_top_n)
+        top_n = min(
+            len(hits),
+            self.policy.rerank_top_n,
+            self.policy.maximum_candidates,
+        )
         prefix = hits[:top_n]
         candidates = tuple(
             self._rerank_candidate(hit)
@@ -1212,7 +1298,22 @@ class RetrievalService:
                 deadline=time.monotonic() + self.policy.rerank_timeout_seconds,
                 max_backfill=top_n,
             )
-        except EmbeddingUnavailable as exc:
+            if len(outcome.scores) != top_n:
+                raise ValueError(
+                    "reranker returned the wrong score count: "
+                    f"{len(outcome.scores)} != {top_n}"
+                )
+            reranked, scored_count = apply_rerank_scores(
+                prefix,
+                outcome.scores,
+                weight=self.policy.rerank_weight,
+                score_floor=(
+                    max(hit.score for hit in hits[top_n:]) + 1.0
+                    if top_n < len(hits)
+                    else 0.0
+                ),
+            )
+        except Exception as exc:
             if not self.policy.rerank_fail_open:
                 raise
             return hits, (
@@ -1220,7 +1321,10 @@ class RetrievalService:
                     route="rerank",
                     status=(
                         "timeout"
-                        if "deadline" in str(exc).lower()
+                        if (
+                            "deadline" in str(exc).lower()
+                            or "timeout" in str(exc).lower()
+                        )
                         else "unavailable"
                     ),
                     message=str(exc),
@@ -1229,16 +1333,6 @@ class RetrievalService:
                 ),
             )
 
-        reranked, scored_count = apply_rerank_scores(
-            prefix,
-            outcome.scores,
-            weight=self.policy.rerank_weight,
-            score_floor=(
-                max(hit.score for hit in hits[top_n:]) + 1.0
-                if top_n < len(hits)
-                else 0.0
-            ),
-        )
         latency_ms = (time.perf_counter() - started) * 1000
         return reranked + hits[top_n:], (
             RouteDiagnostic(
@@ -1673,6 +1767,10 @@ class RetrievalService:
         scores: dict[tuple[str, str], float] = {}
         hits: dict[tuple[str, str], SearchHit] = {}
         routes: dict[tuple[str, str], dict[str, RouteContribution]] = {}
+        relations: dict[
+            tuple[str, str],
+            dict[tuple[str, str, str], RelationContribution],
+        ] = {}
         first_seen: dict[tuple[str, str], int] = {}
         next_order = 0
         for group in groups:
@@ -1696,22 +1794,79 @@ class RetrievalService:
                     current = route_map.get(contribution.route)
                     if current is None or contribution.rank < current.rank:
                         route_map[contribution.route] = contribution
+                relation_map = relations.setdefault(key, {})
+                hit_relations = hit.relations
+                if (
+                    not hit_relations
+                    and hit.related_to is not None
+                    and hit.relation_kind is not None
+                ):
+                    hit_relations = tuple(
+                        RelationContribution(
+                            route=contribution.route,
+                            related_to=hit.related_to,
+                            relation_kind=hit.relation_kind,
+                            score=contribution.score,
+                        )
+                        for contribution in contributions
+                    )
+                for relation in hit_relations:
+                    relation_key = (
+                        relation.route,
+                        relation.related_to,
+                        relation.relation_kind,
+                    )
+                    relation_map.setdefault(relation_key, relation)
                 existing = hits.get(key)
                 if existing is None or _prefer_hit(hit, existing):
                     hits[key] = hit
-        ranked = [
-            replace(
-                hits[key],
-                score=scores[key],
-                routes=tuple(
-                    sorted(
-                        routes.get(key, {}).values(),
-                        key=lambda item: (item.route, item.rank),
-                    )
-                ),
+        ranked: list[SearchHit] = []
+        for key in scores:
+            relation_values = tuple(
+                sorted(
+                    relations.get(key, {}).values(),
+                    key=lambda item: (
+                        item.route,
+                        item.related_to,
+                        item.relation_kind,
+                    ),
+                )
             )
-            for key in scores
-        ]
+            primary_relation = (
+                relation_values[0] if relation_values else None
+            )
+            selected = hits[key]
+            ranked.append(
+                replace(
+                    selected,
+                    score=scores[key],
+                    routes=tuple(
+                        sorted(
+                            routes.get(key, {}).values(),
+                            key=lambda item: (item.route, item.rank),
+                        )
+                    ),
+                    related_to=(
+                        selected.related_to
+                        if selected.related_to is not None
+                        else (
+                            primary_relation.related_to
+                            if primary_relation is not None
+                            else None
+                        )
+                    ),
+                    relation_kind=(
+                        selected.relation_kind
+                        if selected.relation_kind is not None
+                        else (
+                            primary_relation.relation_kind
+                            if primary_relation is not None
+                            else None
+                        )
+                    ),
+                    relations=relation_values,
+                )
+            )
         return tuple(
             sorted(
                 ranked,
@@ -1980,6 +2135,28 @@ def _like_prefix(value: str) -> str:
     return escaped + "%"
 
 
+def _memory_record_matches_request(
+    record: MemoryRecord,
+    request: SearchRequest,
+) -> bool:
+    if request.after is not None and record.updated_at < request.after:
+        return False
+    if request.before is not None and record.updated_at >= request.before:
+        return False
+    return request.path_prefix is None or record.path.startswith(
+        request.path_prefix
+    )
+
+
+def _memory_unit_matches_request(
+    unit: IndexedUnit,
+    request: SearchRequest,
+) -> bool:
+    return request.path_prefix is None or unit.path.startswith(
+        request.path_prefix
+    )
+
+
 def _heading_relation(
     seed_path: tuple[str, ...],
     candidate_path: tuple[str, ...],
@@ -2012,11 +2189,7 @@ def _heading_relation(
 
 
 def _relation_score(relation: MemoryRelation) -> float:
-    return {
-        "link": 1.0,
-        "backlink": 0.85,
-        "superseded_by": 1.1,
-    }.get(relation.kind, 0.5)
+    return relation.weight
 
 
 def _fts_table(query: str, default: str, cjk: str) -> str:

@@ -58,11 +58,18 @@ CREATE TABLE IF NOT EXISTS indexed_notes (
     indexed_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS index_generations (
+    key TEXT PRIMARY KEY,
+    generation INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS note_links (
     source_note_id TEXT NOT NULL,
     target_path TEXT NOT NULL,
     target_note_id TEXT,
     label TEXT NOT NULL,
+    generation INTEGER NOT NULL DEFAULT 0,
+    weight REAL NOT NULL DEFAULT 1.0,
     PRIMARY KEY (source_note_id, target_path, label)
 );
 
@@ -100,6 +107,8 @@ class MemoryRelation:
     target_note_id: str
     kind: str
     label: str = ""
+    generation: int = 0
+    weight: float = 1.0
 
 
 class MemoryIndex:
@@ -133,6 +142,20 @@ class MemoryIndex:
                         "WHEN path LIKE 'playbooks/%' THEN 'playbook' "
                         "WHEN path LIKE 'inbox/%' THEN 'inbox' "
                         "ELSE 'note' END"
+                    )
+                link_columns = {
+                    row["name"]
+                    for row in connection.execute("PRAGMA table_info(note_links)")
+                }
+                if "generation" not in link_columns:
+                    connection.execute(
+                        "ALTER TABLE note_links "
+                        "ADD COLUMN generation INTEGER NOT NULL DEFAULT 0"
+                    )
+                if "weight" not in link_columns:
+                    connection.execute(
+                        "ALTER TABLE note_links "
+                        "ADD COLUMN weight REAL NOT NULL DEFAULT 1.0"
                     )
             finally:
                 connection.close()
@@ -471,7 +494,12 @@ class MemoryIndex:
                 (row["target_path"], row["label"])
                 for row in connection.execute(
                     "SELECT target_path, label FROM note_links "
-                    "WHERE source_note_id = ? ORDER BY target_path, label",
+                    "WHERE source_note_id = ? "
+                    "AND generation = COALESCE(("
+                    "SELECT generation FROM index_generations "
+                    "WHERE key = 'link_graph_generation'"
+                    "), 0) "
+                    "ORDER BY target_path, label",
                     (note_id,),
                 )
             )
@@ -485,10 +513,26 @@ class MemoryIndex:
                 (row["source_note_id"], row["label"])
                 for row in connection.execute(
                     "SELECT source_note_id, label FROM note_links "
-                    "WHERE target_note_id = ? ORDER BY source_note_id, label",
+                    "WHERE target_note_id = ? "
+                    "AND generation = COALESCE(("
+                    "SELECT generation FROM index_generations "
+                    "WHERE key = 'link_graph_generation'"
+                    "), 0) "
+                    "ORDER BY source_note_id, label",
                     (note_id,),
                 )
             )
+        finally:
+            connection.close()
+
+    def link_graph_generation(self) -> int:
+        connection = self._connect()
+        try:
+            row = connection.execute(
+                "SELECT generation FROM index_generations "
+                "WHERE key = 'link_graph_generation'"
+            ).fetchone()
+            return int(row["generation"]) if row is not None else 0
         finally:
             connection.close()
 
@@ -507,26 +551,46 @@ class MemoryIndex:
         placeholders = ",".join("?" for _ in note_ids)
         connection = self._connect()
         try:
+            generation_row = connection.execute(
+                "SELECT generation FROM index_generations "
+                "WHERE key = 'link_graph_generation'"
+            ).fetchone()
+            generation = (
+                int(generation_row["generation"])
+                if generation_row is not None
+                else 0
+            )
             rows = connection.execute(
                 "SELECT source_note_id, target_note_id, "
-                "'link' AS kind, label "
+                "'link' AS kind, label, generation, weight "
                 "FROM note_links "
                 f"WHERE source_note_id IN ({placeholders}) "
                 "AND target_note_id IS NOT NULL "
+                "AND generation = ? "
                 "UNION ALL "
                 "SELECT target_note_id AS source_note_id, "
                 "source_note_id AS target_note_id, "
-                "'backlink' AS kind, label "
+                "'backlink' AS kind, label, generation, weight * 0.85 AS weight "
                 "FROM note_links "
                 f"WHERE target_note_id IN ({placeholders}) "
+                "AND generation = ? "
                 "UNION ALL "
                 "SELECT id AS source_note_id, superseded_by AS target_note_id, "
-                "'superseded_by' AS kind, '' AS label "
+                "'superseded_by' AS kind, '' AS label, ? AS generation, "
+                "1.1 AS weight "
                 "FROM records "
                 f"WHERE id IN ({placeholders}) "
                 "AND superseded_by IS NOT NULL "
                 "ORDER BY source_note_id, kind, target_note_id, label LIMIT ?",
-                (*note_ids, *note_ids, *note_ids, limit),
+                (
+                    *note_ids,
+                    generation,
+                    *note_ids,
+                    generation,
+                    generation,
+                    *note_ids,
+                    limit,
+                ),
             ).fetchall()
             return tuple(
                 MemoryRelation(
@@ -534,6 +598,8 @@ class MemoryIndex:
                     target_note_id=row["target_note_id"],
                     kind=row["kind"],
                     label=row["label"],
+                    generation=int(row["generation"]),
+                    weight=float(row["weight"]),
                 )
                 for row in rows
             )
@@ -580,6 +646,21 @@ class MemoryIndex:
         connection = self._connect()
         try:
             connection.execute("BEGIN IMMEDIATE")
+            generation_row = connection.execute(
+                "SELECT generation FROM index_generations "
+                "WHERE key = 'link_graph_generation'"
+            ).fetchone()
+            generation = (
+                int(generation_row["generation"]) + 1
+                if generation_row is not None
+                else 1
+            )
+            connection.execute(
+                "INSERT INTO index_generations (key, generation) "
+                "VALUES ('link_graph_generation', ?) "
+                "ON CONFLICT(key) DO UPDATE SET generation = excluded.generation",
+                (generation,),
+            )
             connection.execute("DELETE FROM note_links")
             for unit in units:
                 base = PurePosixPath(unit.path).parent
@@ -594,13 +675,16 @@ class MemoryIndex:
                         continue
                     connection.execute(
                         "INSERT OR REPLACE INTO note_links "
-                        "(source_note_id, target_path, target_note_id, label) "
-                        "VALUES (?, ?, ?, ?)",
+                        "(source_note_id, target_path, target_note_id, label, "
+                        "generation, weight) "
+                        "VALUES (?, ?, ?, ?, ?, ?)",
                         (
                             unit.note_id,
                             target,
                             paths.get(target),
                             label.strip(),
+                            generation,
+                            1.0,
                         ),
                     )
             connection.commit()

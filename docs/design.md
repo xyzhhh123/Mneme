@@ -1224,12 +1224,22 @@ K2-K4 的实现补充如下：
   `evidence_documents.created_at`，两者都继续应用原有生命周期和过滤条件；
 - `memory_hierarchy` 从 `index_units.heading_path` 生成父、子、兄弟候选；
 - `memory_graph` 复用重建式 `note_links` 和显式 `superseded_by` 边；
+- `note_links` 带 `link_graph_generation` 和 relation weight；查询只读取当前
+  link generation，旧 generation 的行不能参与候选生成；
+- graph target 返回前重新应用 `path_prefix`、`after` 和 `before`，不能借关系边
+  绕过原搜索范围；
 - `evidence_hierarchy` 从 `parent_source_id` 和 `element_order` 生成 parent event、
   child element 和 sibling element 候选；
+- relation expansion 的 seed 数量由 `relation_seed_limit` 固定，不随
+  `cursor + limit` 增长；
 - relation candidates 在 RRF 前进入候选组，并用 `related_to` 和
-  `relation_kind` 保留来源；
+  `relation_kind` 保留来源；重复 source identity 融合时，relation provenance
+  独立聚合，不会因保留 lexical hit 而丢失；
 - optional reranker 在 RRF 后只处理有界 top-N，并保留 `rrf_score`、
   `rerank_score` 和诊断；
+- reranker top-N 受 `maximum_candidates` 约束；坏回包或 provider 异常默认
+  fail open，缺少有效向量的候选不会被标记为已重排；
+- temporal、hierarchy、graph 和 rerank diagnostic 都记录 latency；
 - reranker、temporal、hierarchy 和 graph 默认关闭；参数错误拒绝启用，运行时
   provider 或索引失败默认 fail open 到 lexical/RRF 结果；
 - 所有候选仍执行 scope、session、active、expired、verification、

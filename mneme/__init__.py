@@ -63,6 +63,7 @@ from .index import (
 from .retrieval import (
     CandidateReranker,
     ReadResult,
+    RelationContribution,
     RerankCandidate,
     RerankOutcome,
     RetrievalPolicy,
@@ -141,6 +142,7 @@ __all__ = [
     "ScopeConsolidator",
     "RecordNotFound",
     "ReadResult",
+    "RelationContribution",
     "RerankCandidate",
     "RerankOutcome",
     "RetrievalPolicy",
