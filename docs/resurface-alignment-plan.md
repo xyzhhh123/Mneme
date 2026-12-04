@@ -159,7 +159,7 @@ def scores
 
 当前验证基线：
 
-- full suite：`250 passed, 1 skipped`；
+- full suite：`251 passed, 1 skipped`；
 - maintenance scripts：`mneme-missing-vectors`、`mneme-backfill-vectors`、
   `mneme-retrieval-status`；
 - snapshot cursor 保持整数 API，stale cursor 使用
@@ -249,6 +249,9 @@ def scores
 | `scope_generation.generation` | memory units 文档集合变化 |
 | `semantic:documents:evidence` | evidence documents/elements 文档集合变化 |
 | `semantic:vectors:<provider_identity>` | 某 provider/representation 的向量集合变化 |
+
+`semantic:documents:memory` 仅作为早期概念名称保留在讨论中；实际实现直接使用
+`scope_generation.generation`，没有对应的独立 SQLite key。
 
 #### 设计
 
@@ -527,6 +530,8 @@ Benchmark manifest 必须记录 dataset、k、provider identity、并发度、�
 - lease 中的 index 不会被淘汰；
 - process-wide byte budget 和 scope 隔离有可验证的上限；
 - missing vector、backfill 和 runtime status 可独立运行；
+- missing/backfill 的范围明确为持久化 semantic document vectors（memory units
+  与 evidence-event windows），不包含 query-scoped `semantic_element` vectors；
 - CLI JSON schema、exit code 和 generation migration 有测试；
 - dense/rerank 运行门禁能证明路径真实启用；
 - 普通 CI 只依赖确定性 gate，benchmark 指标独立运行；

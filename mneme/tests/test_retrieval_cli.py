@@ -76,6 +76,18 @@ def test_missing_vector_cli_reports_fact_without_pending(
     assert payload["counts"]["documents"] == 1
 
 
+def test_vector_cli_help_scopes_document_vectors_only() -> None:
+    missing_help = missing_vectors.build_parser().format_help()
+    backfill_help = backfill_vectors.build_parser().format_help()
+    missing_help_flat = " ".join(missing_help.split())
+    backfill_help_flat = " ".join(backfill_help.split())
+
+    assert "semantic_element" in missing_help_flat
+    assert "memory units" in missing_help_flat
+    assert "semantic_element" in backfill_help_flat
+    assert "evidence-event windows" in backfill_help_flat
+
+
 def test_retrieval_status_cli_is_structured_and_secret_free(
     tmp_path: Path,
     capsys,

@@ -17,7 +17,17 @@ from .common import (
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="mneme-missing-vectors")
+    parser = argparse.ArgumentParser(
+        prog="mneme-missing-vectors",
+        description=(
+            "Count missing semantic document vectors for memory units and "
+            "evidence-event windows."
+        ),
+        epilog=(
+            "Query-scoped semantic_element vectors are built on demand and are "
+            "not included in this count."
+        ),
+    )
     add_scope_arguments(parser)
     parser.add_argument("--provider-identity", required=True)
     parser.add_argument("--json", action="store_true")

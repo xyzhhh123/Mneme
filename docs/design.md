@@ -1259,6 +1259,8 @@ semantic retrieval 的索引与失效边界进一步明确：
 
 - document view generation 由 memory generation、evidence generation、
   semantic epoch 和 semantic schema version 组成；
+- memory generation 使用已有 `scope_generation.generation`；
+  `semantic:documents:memory` 只是计划里的概念名称，不是独立 SQLite key；
 - `EvidenceIndex` 在完整或单 session rebuild 的同一事务内递增 evidence generation；
 - `SemanticSpaceIndex` 保存带 reader lease 的 document/vector snapshot；
 - generation 变化时旧 space 标记 retire，active reader 继续使用旧 snapshot；
@@ -1278,6 +1280,9 @@ semantic retrieval 的索引与失效边界进一步明确：
 - `mneme-missing-vectors`、`mneme-backfill-vectors` 和
   `mneme-retrieval-status` 提供只读事实检查、dry-run、per-record reconcile
   回填和统一成功/失败 JSON envelope。
+- missing/backfill 命令只处理持久化 semantic document vectors：memory units
+  和 evidence-event windows；`semantic_element` 在 query 内按 parent 动态处理，
+  不属于这两个命令的范围。
 
 Memory search 与 session/history search 必须分开：
 

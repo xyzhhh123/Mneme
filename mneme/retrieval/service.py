@@ -2523,6 +2523,8 @@ def _snapshot_bytes(
     rows: tuple[SearchHit, ...],
     diagnostics: tuple[RouteDiagnostic, ...],
 ) -> int:
+    """Estimate the full reachable object graph, excluding allocator overhead."""
+
     return (
         sum(_object_bytes(hit) for hit in rows)
         + sum(_object_bytes(item) for item in diagnostics)

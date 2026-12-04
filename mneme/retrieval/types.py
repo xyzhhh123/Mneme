@@ -206,6 +206,8 @@ class SearchHit:
 
 @dataclass(frozen=True, slots=True)
 class SearchResults:
+    """Paged results plus snapshot-budget estimated in object-graph bytes."""
+
     request: SearchRequest
     hits: tuple[SearchHit, ...]
     next_cursor: int | None = None

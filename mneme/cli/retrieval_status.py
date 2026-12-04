@@ -17,7 +17,13 @@ from .common import (
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="mneme-retrieval-status")
+    parser = argparse.ArgumentParser(
+        prog="mneme-retrieval-status",
+        description=(
+            "Report semantic document-index generation, budget, and missing "
+            "document-vector status."
+        ),
+    )
     add_scope_arguments(parser)
     parser.add_argument("--provider-identity", required=True)
     parser.add_argument("--json", action="store_true")

@@ -14,7 +14,17 @@ from .common import add_scope_arguments, build_semantic_index, emit_failure
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="mneme-backfill-vectors")
+    parser = argparse.ArgumentParser(
+        prog="mneme-backfill-vectors",
+        description=(
+            "Backfill missing semantic document vectors for memory units and "
+            "evidence-event windows."
+        ),
+        epilog=(
+            "Query-scoped semantic_element vectors are not stored by this "
+            "command."
+        ),
+    )
     add_scope_arguments(parser)
     parser.add_argument("--model", required=True)
     parser.add_argument("--dimensions", type=int, required=True)
