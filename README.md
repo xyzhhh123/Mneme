@@ -20,7 +20,7 @@ Mneme 把 Agent 应该长期记住的内容保存下来，并在以后通过证�
 
 Mneme 为 Agent 提供持久记忆，但不接管 Agent。宿主 Harness 负责轮次、工具、权限、上下文注入和模型选择；Mneme 负责这些决策背后的长期状态。
 
-## 架构
+## 🧱 架构
 
 ```text
 ┌─────────────────────────────────────────────────────────────┐
@@ -47,7 +47,7 @@ Host Harness -> Mneme Adapter -> Mneme 公共 API
 Mneme -X-> 任何具体 Harness
 ```
 
-## 一次记忆的生命周期
+## 🔄 一次记忆的生命周期
 
 1. 宿主按 global、project 或 thread 选择稳定的 scope id。
 2. 会话开始时，Mneme 从 active、未过期且已验证的笔记构建有界 Bootstrap。
@@ -81,7 +81,7 @@ sequenceDiagram
     D-->>M: generation update
 ```
 
-## 数据布局
+## 📁 数据布局
 
 ```text
 <scope>/
@@ -98,7 +98,7 @@ sequenceDiagram
 
 Markdown 与 evidence 是可审查的持久数据；SQLite 索引是可重建派生物。路径解析会拒绝绝对路径、`..`、反斜杠和 symlink 越界。
 
-## 检索管线
+## 🔎 检索管线
 
 | Route | 搜索对象 | 主要用途 |
 | --- | --- | --- |
@@ -129,7 +129,7 @@ flowchart LR
     N --> P["Page + diagnostics"]
 ```
 
-## Dreaming 事务
+## 🌙 Dreaming 事务
 
 Dreaming 分为 Stage A 和 Stage B：
 
@@ -157,7 +157,7 @@ sequenceDiagram
     B-->>A: applied receipt or repair
 ```
 
-## Harness 接入契约
+## 🔌 Harness 接入契约
 
 - 为每个记忆边界提供稳定、可复现的 `scope_id`。
 - 捕获至少 user request、turn、tool result、agent completion 和 error evidence。
@@ -167,7 +167,7 @@ sequenceDiagram
 - 会话完成时调用 `seal_session()`；后台 worker 负责 Dreaming drain。
 - 把 route diagnostics、omitted notes、语义降级和 generation conflict 写入宿主日志。
 
-## 安全边界
+## 🔒 安全边界
 
 - 所有 workspace 路径都限制在一个 scope 内，并拒绝 symlink、`.meta` 和 evidence 写入。
 - 持久化正文会扫描 API key、私钥、JWT、邮箱和常见 prompt injection。
@@ -175,7 +175,7 @@ sequenceDiagram
 - 权限、沙箱和工具审批属于 Harness；Mneme 不替代它们。
 - `MnemeCore.export()`、lifecycle audit、revision 和 Dreaming snapshot 提供审计与恢复入口。
 
-## 为什么是 Mneme
+## 🎯 为什么是 Mneme
 
 ### 先证据，后结论
 
@@ -189,7 +189,7 @@ Mneme 有自己的公共 API、Provider 传输、存储格式和检索管线。H
 
 Markdown 笔记、SQLite 索引、生命周期、修订历史、tombstone、generation 检查和 Dreaming snapshot，让系统可检查、可重建，而不是一个不透明的 embedding 仓库。
 
-## 提供什么
+## ✨ 提供什么
 
 - append-only evidence：用户请求、Agent 轮次、工具结果和宿主提供的观察。
 - Markdown 记忆笔记：修订、生命周期、优先级、有效期和 tombstone 元数据。
@@ -200,7 +200,7 @@ Markdown 笔记、SQLite 索引、生命周期、修订历史、tombstone、gene
 - 独立的 Mneme AI 层，支持 Anthropic、Gemini、OpenAI-compatible 和 OpenAI Responses。
 - 确定性 release-gate 评估和 LongMemEval-V2 工具。
 
-## 快速开始
+## 🚀 快速开始
 
 Mneme 需要 Python 3.13 或更高版本。
 
@@ -234,7 +234,7 @@ store.create_note(
 MemoryIndex(workspace).rebuild(store)
 ```
 
-## Python API
+## 🐍 Python API
 
 主要公共入口：
 
@@ -250,7 +250,7 @@ MemoryIndex(workspace).rebuild(store)
 
 宿主可以组合底层服务，也可以直接使用 `MnemeCore` 门面。
 
-## 记忆模型
+## 🧩 记忆模型
 
 | 层级 | 作用 | 权威性 |
 | --- | --- | --- |
@@ -262,7 +262,7 @@ MemoryIndex(workspace).rebuild(store)
 
 生命周期包括 `active`、`stale`、`superseded`、`archived` 和 `deleted`。硬删除会递增 generation，使旧投影和搜索结果失效。
 
-## 评估
+## 🧪 评估
 
 运行确定性 release gate：
 
@@ -289,7 +289,7 @@ LongMemEval-V2 适配器、路线分析、并行执行和 release manifest 位�
 173 passed, 1 skipped
 ```
 
-## 当前限制
+## ⚠️ 当前限制
 
 - 检索以 lexical 为主；语义召回依赖 embedding provider。
 - 每个 scope 使用一个 SQLite，主要按单写者优化。
@@ -298,7 +298,7 @@ LongMemEval-V2 适配器、路线分析、并行执行和 release manifest 位�
 - 安全扫描是规则系统，不是完整策略引擎。
 - 超大 scope 的索引与查询性能仍需要系统 benchmark。
 
-## 文档
+## 📚 文档
 
 | 文档 | 内容 |
 | --- | --- |
@@ -308,10 +308,10 @@ LongMemEval-V2 适配器、路线分析、并行执行和 release manifest 位�
 | [Resurface 笔记](docs/resurface.md) | 检索服务研究 |
 | [研究索引](docs/research/README.md) | Benchmark 证据与设计审计 |
 
-## 贡献
+## 🤝 贡献
 
 记忆领域逻辑放在 `mneme/`，Harness 行为放在适配层，benchmark 控制流放在 `bench/`。修改这些契约时，应同步补充生命周期、持久化、检索和故障恢复测试。
 
-## License
+## ⚖️ License
 
 MIT

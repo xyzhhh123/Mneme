@@ -20,7 +20,7 @@ Mneme は Agent が長期にわたって覚えておくべき情報を保存し�
 
 Mneme は Agent に永続メモリを提供しますが、Agent 自体を所有しません。ホスト Harness がターン、ツール、権限、コンテキスト注入、モデル選択を担当し、Mneme はその判断の背後にある長期状態を担当します。
 
-## アーキテクチャ
+## 🧱 アーキテクチャ
 
 ```text
 ┌─────────────────────────────────────────────────────────────┐
@@ -47,7 +47,7 @@ Host Harness -> Mneme Adapter -> Mneme public API
 Mneme -X-> 任意の具体的な Harness
 ```
 
-## メモリのライフサイクル
+## 🔄 メモリのライフサイクル
 
 1. ホストは global、project、thread のいずれかで安定した scope id を選びます。
 2. セッション開始時に active、未期限切れ、検証済みの note から有界 Bootstrap を構築します。
@@ -81,7 +81,7 @@ sequenceDiagram
     D-->>M: generation update
 ```
 
-## データレイアウト
+## 📁 データレイアウト
 
 ```text
 <scope>/
@@ -98,7 +98,7 @@ sequenceDiagram
 
 Markdown と evidence は監査可能な永続データで、SQLite index は再構築可能な派生物です。絶対パス、`..`、backslash、symlink escape は拒否されます。
 
-## 検索パイプライン
+## 🔎 検索パイプライン
 
 | Route | 検索対象 | 主な用途 |
 | --- | --- | --- |
@@ -129,7 +129,7 @@ flowchart LR
     N --> P["Page + diagnostics"]
 ```
 
-## Dreaming トランザクション
+## 🌙 Dreaming トランザクション
 
 Dreaming は二段階です。
 
@@ -157,7 +157,7 @@ sequenceDiagram
     B-->>A: applied receipt or repair
 ```
 
-## Harness 契約
+## 🔌 Harness 契約
 
 - 各 memory boundary に安定して再現可能な `scope_id` を渡します。
 - user request、turn、tool result、agent completion、error evidence を記録します。
@@ -167,7 +167,7 @@ sequenceDiagram
 - session 完了時に `seal_session()` を呼び、background worker が Dreaming を drain します。
 - route diagnostics、omitted notes、semantic degradation、generation conflict を log に残します。
 
-## セキュリティ境界
+## 🔒 セキュリティ境界
 
 - workspace path は一つの scope 内に制限し、symlink、`.meta`、evidence 書き込みを拒否します。
 - 永続化テキストは API key、private key、JWT、メール、一般的な prompt injection を scan します。
@@ -175,7 +175,7 @@ sequenceDiagram
 - sandbox、permission、tool approval は Harness の責務で、Mneme は置き換えません。
 - `MnemeCore.export()`、lifecycle audit、revision、Dreaming snapshot が監査と復旧を支えます。
 
-## なぜ Mneme か
+## 🎯 なぜ Mneme か
 
 ### 結論より先に証拠
 
@@ -189,7 +189,7 @@ Mneme は公開 API、Provider 転送、保存形式、検索パイプライン�
 
 Markdown メモ、SQLite インデックス、ライフサイクル、revision、tombstone、generation 検査、Dreaming snapshot により、監査と復元が可能です。
 
-## 提供する機能
+## ✨ 提供する機能
 
 - ユーザー要求、Agent ターン、ツール結果、ホスト観測の append-only evidence。
 - revision、ライフサイクル、優先度、有効期限、tombstone を持つ Markdown メモ。
@@ -200,7 +200,7 @@ Markdown メモ、SQLite インデックス、ライフサイクル、revision�
 - Anthropic、Gemini、OpenAI-compatible、OpenAI Responses 用の独立 Mneme AI 層。
 - 決定論的 release gate と LongMemEval-V2 ツール。
 
-## クイックスタート
+## 🚀 クイックスタート
 
 Mneme には Python 3.13 以降が必要です。
 
@@ -234,7 +234,7 @@ store.create_note(
 MemoryIndex(workspace).rebuild(store)
 ```
 
-## Python API
+## 🐍 Python API
 
 主要な公開入口：
 
@@ -250,7 +250,7 @@ MemoryIndex(workspace).rebuild(store)
 
 ホストは下位サービスを組み合わせることも、`MnemeCore` facade を使うこともできます。
 
-## メモリモデル
+## 🧩 メモリモデル
 
 | 層 | 役割 | 権威 |
 | --- | --- | --- |
@@ -262,7 +262,7 @@ MemoryIndex(workspace).rebuild(store)
 
 ライフサイクルは `active`、`stale`、`superseded`、`archived`、`deleted` です。hard delete は generation を進め、古い投影と検索結果を無効化します。
 
-## 評価
+## 🧪 評価
 
 決定論的 release gate を実行：
 
@@ -289,7 +289,7 @@ LongMemEval-V2 adapter、route 分析、並列実行、release manifest は [`be
 173 passed, 1 skipped
 ```
 
-## 現在の制限
+## ⚠️ 現在の制限
 
 - 検索は lexical 優先で、セマンティック検索は embedding provider に依存します。
 - scope ごとに SQLite を一つ使い、主に単一 writer 向けです。
@@ -298,7 +298,7 @@ LongMemEval-V2 adapter、route 分析、並列実行、release manifest は [`be
 - 安全性スキャンはルールベースで、完全な policy engine ではありません。
 - 大規模 scope の性能はまだ系統的に benchmark されていません。
 
-## ドキュメント
+## 📚 ドキュメント
 
 | ドキュメント | 内容 |
 | --- | --- |
@@ -308,10 +308,10 @@ LongMemEval-V2 adapter、route 分析、並列実行、release manifest は [`be
 | [Resurface ノート](../resurface.md) | 検索サービス研究 |
 | [研究索引](../research/README.md) | Benchmark 証拠と設計監査 |
 
-## コントリビューション
+## 🤝 コントリビューション
 
 メモリ領域のロジックは `mneme/`、Harness 固有処理は adapter、benchmark 制御は `bench/` に置きます。契約変更時はライフサイクル、永続化、検索、復旧テストを追加してください。
 
-## License
+## ⚖️ License
 
 MIT

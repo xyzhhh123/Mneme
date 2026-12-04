@@ -20,7 +20,7 @@ Mneme speichert, was ein Agent über Sessions hinweg behalten soll, und findet e
 
 Mneme gibt einem Agenten dauerhaftes Gedächtnis, ohne den Agenten selbst zu besitzen. Der Host-Harness steuert Turns, Tools, Berechtigungen, Kontextinjektion und Modellauswahl; Mneme besitzt den dauerhaften Zustand hinter diesen Entscheidungen.
 
-## Architektur
+## 🧱 Architektur
 
 ```text
 ┌─────────────────────────────────────────────────────────────┐
@@ -47,7 +47,7 @@ Host Harness -> Mneme Adapter -> Mneme public API
 Mneme -X-> jeder konkrete Harness
 ```
 
-## Lifecycle des Gedächtnisses
+## 🔄 Lifecycle des Gedächtnisses
 
 1. Der Host wählt eine stabile Scope-ID für global, Projekt oder Thread.
 2. Beim Sessionstart baut Mneme einen begrenzten Bootstrap aus aktiven, nicht abgelaufenen und verifizierten Notizen.
@@ -81,7 +81,7 @@ sequenceDiagram
     D-->>M: generation update
 ```
 
-## Datenlayout
+## 📁 Datenlayout
 
 ```text
 <scope>/
@@ -98,7 +98,7 @@ sequenceDiagram
 
 Markdown und Evidence sind dauerhafte auditierbare Daten; SQLite-Indizes sind wiederaufbaubare Ableitungen. Absolute Pfade, `..`, Backslashes und Symlink-Escapes werden abgelehnt.
 
-## Retrieval-Pipeline
+## 🔎 Retrieval-Pipeline
 
 | Route | Sucht | Hauptnutzung |
 | --- | --- | --- |
@@ -129,7 +129,7 @@ flowchart LR
     N --> P["Page + diagnostics"]
 ```
 
-## Dreaming-Transaktionen
+## 🌙 Dreaming-Transaktionen
 
 Dreaming hat zwei Stufen:
 
@@ -157,7 +157,7 @@ sequenceDiagram
     B-->>A: applied receipt or repair
 ```
 
-## Harness-Vertrag
+## 🔌 Harness-Vertrag
 
 - Für jede Memory-Grenze eine stabile, reproduzierbare `scope_id` bereitstellen.
 - User Request, Turn, Tool Result, Agent Completion und Error Evidence erfassen.
@@ -167,7 +167,7 @@ sequenceDiagram
 - Am Sessionende `seal_session()` aufrufen; ein Background-Worker drainiert Dreaming.
 - Route Diagnostics, ausgelassene Notizen, semantische Degradation und Generation-Konflikte protokollieren.
 
-## Sicherheitsgrenzen
+## 🔒 Sicherheitsgrenzen
 
 - Workspace-Pfade bleiben in einem Scope; Symlinks, `.meta` und Evidence-Schreibzugriffe werden abgelehnt.
 - Persistenter Text wird auf API Keys, private Keys, JWTs, E-Mails und übliche Prompt-Injection geprüft.
@@ -175,7 +175,7 @@ sequenceDiagram
 - Sandbox, Berechtigungen und Tool-Freigaben bleiben Harness-Aufgaben; Mneme ersetzt sie nicht.
 - `MnemeCore.export()`, Lifecycle-Audit, Revisionen und Dreaming-Snapshots unterstützen Prüfung und Recovery.
 
-## Warum Mneme
+## 🎯 Warum Mneme
 
 ### Evidenz vor Annahme
 
@@ -189,7 +189,7 @@ Mneme besitzt seine öffentliche API, Provider-Transport, Speicherformat und Ret
 
 Markdown-Notizen, SQLite-Indizes, Lifecycle-Zustände, Revisionen, Tombstones, Generation-Prüfungen und Dreaming-Snapshots machen das System prüfbar und wiederherstellbar.
 
-## Funktionsumfang
+## ✨ Funktionsumfang
 
 - Append-only Evidence für Anfragen, Agent-Turns, Tool-Ergebnisse und Host-Beobachtungen.
 - Markdown-Notizen mit Revision, Lifecycle, Priorität, Gültigkeit und Tombstone-Metadaten.
@@ -200,7 +200,7 @@ Markdown-Notizen, SQLite-Indizes, Lifecycle-Zustände, Revisionen, Tombstones, G
 - Unabhängige Mneme-AI-Schicht für Anthropic, Gemini, OpenAI-kompatible und OpenAI-Responses-Endpunkte.
 - Deterministisches Release-Gate und LongMemEval-V2-Tooling.
 
-## Schnellstart
+## 🚀 Schnellstart
 
 Mneme benötigt Python 3.13 oder neuer.
 
@@ -234,7 +234,7 @@ store.create_note(
 MemoryIndex(workspace).rebuild(store)
 ```
 
-## Python-API
+## 🐍 Python-API
 
 Zentrale öffentliche Einstiegspunkte:
 
@@ -250,7 +250,7 @@ Zentrale öffentliche Einstiegspunkte:
 
 Ein Host kann die unteren Services kombinieren oder die `MnemeCore`-Fassade verwenden.
 
-## Speichermodell
+## 🧩 Speichermodell
 
 | Ebene | Zweck | Autorität |
 | --- | --- | --- |
@@ -262,7 +262,7 @@ Ein Host kann die unteren Services kombinieren oder die `MnemeCore`-Fassade verw
 
 Lifecycle-Zustände sind `active`, `stale`, `superseded`, `archived` und `deleted`. Hard Delete erhöht generation, damit alte Projektionen und Suchergebnisse ungültig werden.
 
-## Evaluierung
+## 🧪 Evaluierung
 
 Deterministisches Release-Gate ausführen:
 
@@ -289,7 +289,7 @@ Lokales Ergebnis des ersten eigenständigen Snapshots:
 173 passed, 1 skipped
 ```
 
-## Aktuelle Grenzen
+## ⚠️ Aktuelle Grenzen
 
 - Retrieval ist lexikalisch geprägt; semantische Suche hängt von einem Embedding-Provider ab.
 - Jeder Scope nutzt eine SQLite-Datenbank und ist auf einen Writer optimiert.
@@ -298,7 +298,7 @@ Lokales Ergebnis des ersten eigenständigen Snapshots:
 - Security-Scanning ist regelbasiert, keine vollständige Policy-Engine.
 - Performance bei sehr großen Scopes benötigt noch systematische Benchmarks.
 
-## Dokumentation
+## 📚 Dokumentation
 
 | Dokument | Inhalt |
 | --- | --- |
@@ -308,10 +308,10 @@ Lokales Ergebnis des ersten eigenständigen Snapshots:
 | [Resurface-Notizen](../resurface.md) | Forschung zu Retrieval-Services |
 | [Forschungsindex](../research/README.md) | Benchmark-Evidenz und Design-Audits |
 
-## Mitwirken
+## 🤝 Mitwirken
 
 Logik der Memory-Domäne gehört in `mneme/`, Harness-Verhalten in Adapter und Benchmark-Steuerung in `bench/`. Änderungen an diesen Verträgen sollten Tests für Lifecycle, Persistenz, Retrieval und Recovery enthalten.
 
-## License
+## ⚖️ License
 
 MIT

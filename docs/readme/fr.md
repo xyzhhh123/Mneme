@@ -20,7 +20,7 @@ Mneme conserve ce qu'un agent doit retenir entre les sessions, puis le retrouve 
 
 Mneme fournit une mémoire durable à un agent sans posséder l'agent. Le harness hôte gère les tours, outils, permissions, l'injection de contexte et le choix du modèle ; Mneme gère l'état durable derrière ces décisions.
 
-## Architecture
+## 🧱 Architecture
 
 ```text
 ┌─────────────────────────────────────────────────────────────┐
@@ -47,7 +47,7 @@ Host Harness -> Mneme Adapter -> Mneme public API
 Mneme -X-> tout harness concret
 ```
 
-## Cycle de vie de la mémoire
+## 🔄 Cycle de vie de la mémoire
 
 1. Le host choisit un scope id stable global, projet ou thread.
 2. Au démarrage, Mneme construit un Bootstrap borné depuis les notes actives, non expirées et vérifiées.
@@ -81,7 +81,7 @@ sequenceDiagram
     D-->>M: generation update
 ```
 
-## Disposition des données
+## 📁 Disposition des données
 
 ```text
 <scope>/
@@ -98,7 +98,7 @@ sequenceDiagram
 
 Markdown et evidence sont des données durables auditables ; les index SQLite sont des dérivés reconstruisibles. Les chemins absolus, `..`, backslashes et échappements symlink sont refusés.
 
-## Pipeline de récupération
+## 🔎 Pipeline de récupération
 
 | Route | Recherche | Usage principal |
 | --- | --- | --- |
@@ -129,7 +129,7 @@ flowchart LR
     N --> P["Page + diagnostics"]
 ```
 
-## Transactions Dreaming
+## 🌙 Transactions Dreaming
 
 Dreaming possède deux étapes :
 
@@ -157,7 +157,7 @@ sequenceDiagram
     B-->>A: applied receipt or repair
 ```
 
-## Contrat du harness
+## 🔌 Contrat du harness
 
 - Fournir un `scope_id` stable et reproductible par frontière mémoire.
 - Capturer user request, turn, tool result, agent completion et error evidence.
@@ -167,7 +167,7 @@ sequenceDiagram
 - Appeler `seal_session()` à la fin ; un worker en arrière-plan draine Dreaming.
 - Journaliser route diagnostics, notes omises, dégradation sémantique et conflits de generation.
 
-## Limites de sécurité
+## 🔒 Limites de sécurité
 
 - Les chemins restent dans un scope ; symlinks, `.meta` et écritures evidence sont rejetés.
 - Le texte persistant est analysé pour clés API, clés privées, JWT, emails et injections courantes.
@@ -175,7 +175,7 @@ sequenceDiagram
 - Sandbox, permissions et approbation d'outils restent au harness ; Mneme ne les remplace pas.
 - `MnemeCore.export()`, lifecycle audit, révisions et snapshots Dreaming permettent audit et récupération.
 
-## Pourquoi Mneme
+## 🎯 Pourquoi Mneme
 
 ### La preuve avant la croyance
 
@@ -189,7 +189,7 @@ Mneme possède son API publique, son transport de fournisseurs, son format de st
 
 Notes Markdown, index SQLite, cycle de vie, révisions, tombstones, contrôles de generation et snapshots Dreaming rendent le système auditable et récupérable.
 
-## Fonctionnalités
+## ✨ Fonctionnalités
 
 - Evidence append-only pour requêtes, tours de l'agent, résultats d'outils et observations du host.
 - Notes Markdown avec révision, cycle de vie, priorité, validité et métadonnées tombstone.
@@ -200,7 +200,7 @@ Notes Markdown, index SQLite, cycle de vie, révisions, tombstones, contrôles d
 - Couche Mneme AI indépendante pour Anthropic, Gemini, OpenAI-compatible et OpenAI Responses.
 - Évaluation déterministe release gate et outils LongMemEval-V2.
 
-## Démarrage rapide
+## 🚀 Démarrage rapide
 
 Mneme nécessite Python 3.13 ou plus récent.
 
@@ -234,7 +234,7 @@ store.create_note(
 MemoryIndex(workspace).rebuild(store)
 ```
 
-## API Python
+## 🐍 API Python
 
 Points d'entrée publics principaux :
 
@@ -250,7 +250,7 @@ Points d'entrée publics principaux :
 
 Le host peut composer les services ou utiliser la façade `MnemeCore`.
 
-## Modèle de mémoire
+## 🧩 Modèle de mémoire
 
 | Couche | Rôle | Autorité |
 | --- | --- | --- |
@@ -262,7 +262,7 @@ Le host peut composer les services ou utiliser la façade `MnemeCore`.
 
 Les états incluent `active`, `stale`, `superseded`, `archived` et `deleted`. Une suppression dure incrémente generation afin d'invalider les projections et résultats obsolètes.
 
-## Évaluation
+## 🧪 Évaluation
 
 Exécuter le release gate déterministe :
 
@@ -289,7 +289,7 @@ Résultat local du premier snapshot autonome :
 173 passed, 1 skipped
 ```
 
-## Limites actuelles
+## ⚠️ Limites actuelles
 
 - La recherche privilégie le lexical ; la recherche sémantique dépend d'un fournisseur d'embeddings.
 - Chaque scope utilise une base SQLite et privilégie un seul writer.
@@ -298,7 +298,7 @@ Résultat local du premier snapshot autonome :
 - Le scan de sécurité repose sur des règles, pas sur un moteur de politiques complet.
 - Les performances sur de très grands scopes demandent encore des benchmarks.
 
-## Documentation
+## 📚 Documentation
 
 | Document | Contenu |
 | --- | --- |
@@ -308,10 +308,10 @@ Résultat local du premier snapshot autonome :
 | [Notes Resurface](../resurface.md) | Recherche sur les services de récupération |
 | [Index de recherche](../research/README.md) | Preuves benchmark et audits de design |
 
-## Contribution
+## 🤝 Contribution
 
 La logique du domaine mémoire vit dans `mneme/`, le comportement du harness dans les adaptateurs et le contrôle des benchmarks dans `bench/`. Toute modification de contrat doit inclure des tests de cycle de vie, persistance, recherche et récupération.
 
-## License
+## ⚖️ License
 
 MIT

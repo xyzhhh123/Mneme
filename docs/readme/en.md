@@ -20,7 +20,7 @@ Mneme stores what an agent should remember across sessions, then finds it again 
 
 Mneme gives an agent durable memory without owning the agent. The host harness owns turns, tools, permissions, context injection, and model selection; Mneme owns the long-term state behind those decisions.
 
-## Architecture
+## 🧱 Architecture
 
 ```text
 ┌─────────────────────────────────────────────────────────────┐
@@ -47,7 +47,7 @@ Host Harness -> Mneme Adapter -> Mneme public API
 Mneme -X-> any concrete harness
 ```
 
-## Memory Lifecycle
+## 🔄 Memory Lifecycle
 
 1. The host selects a stable global, project, or thread scope id.
 2. Session start builds a bounded Bootstrap from active, unexpired, verified notes.
@@ -81,7 +81,7 @@ sequenceDiagram
     D-->>M: generation update
 ```
 
-## Data Layout
+## 📁 Data Layout
 
 ```text
 <scope>/
@@ -98,7 +98,7 @@ sequenceDiagram
 
 Markdown and evidence are durable reviewable data; SQLite indexes are rebuildable derivatives. Path resolution rejects absolute paths, `..`, backslashes, and symlink escapes.
 
-## Retrieval Pipeline
+## 🔎 Retrieval Pipeline
 
 | Route | Searches | Main use |
 | --- | --- | --- |
@@ -129,7 +129,7 @@ flowchart LR
     N --> P["Page + diagnostics"]
 ```
 
-## Dreaming Transactions
+## 🌙 Dreaming Transactions
 
 Dreaming has two stages:
 
@@ -157,7 +157,7 @@ sequenceDiagram
     B-->>A: applied receipt or repair
 ```
 
-## Harness Contract
+## 🔌 Harness Contract
 
 - Provide a stable, reproducible `scope_id` for each memory boundary.
 - Capture user request, turn, tool result, agent completion, and error evidence.
@@ -167,7 +167,7 @@ sequenceDiagram
 - Call `seal_session()` when a session completes; a background worker drains Dreaming.
 - Log route diagnostics, omitted notes, semantic degradation, and generation conflicts.
 
-## Security Boundaries
+## 🔒 Security Boundaries
 
 - Workspace paths stay inside one scope; symlinks, `.meta`, and evidence writes are rejected.
 - Persistent text is scanned for API keys, private keys, JWTs, email addresses, and common prompt injection.
@@ -175,7 +175,7 @@ sequenceDiagram
 - Sandboxing, permissions, and tool approval remain harness responsibilities; Mneme does not replace them.
 - `MnemeCore.export()`, lifecycle audit, revisions, and Dreaming snapshots provide inspection and recovery.
 
-## Why Mneme
+## 🎯 Why Mneme
 
 ### Evidence before belief
 
@@ -189,7 +189,7 @@ Mneme owns its public API, provider transport, storage format, and retrieval pip
 
 Markdown notes, SQLite indexes, lifecycle state, revision history, tombstones, generation checks, and Dreaming snapshots make the system inspectable and recoverable rather than an opaque embedding store.
 
-## What It Provides
+## ✨ What It Provides
 
 - Append-only evidence for user requests, agent turns, tool results, and host-supplied observations.
 - Markdown memory notes with revision, lifecycle, priority, validity, and tombstone metadata.
@@ -200,7 +200,7 @@ Markdown notes, SQLite indexes, lifecycle state, revision history, tombstones, g
 - An independent Mneme AI layer for Anthropic, Gemini, OpenAI-compatible, and OpenAI Responses.
 - Deterministic release-gate evaluation and LongMemEval-V2 tooling.
 
-## Quick Start
+## 🚀 Quick Start
 
 Mneme requires Python 3.13 or newer.
 
@@ -234,7 +234,7 @@ store.create_note(
 MemoryIndex(workspace).rebuild(store)
 ```
 
-## Python API
+## 🐍 Python API
 
 Primary public entry points:
 
@@ -250,7 +250,7 @@ Primary public entry points:
 
 A host can compose the lower-level services or use the `MnemeCore` facade.
 
-## Memory Model
+## 🧩 Memory Model
 
 | Layer | Purpose | Authority |
 | --- | --- | --- |
@@ -262,7 +262,7 @@ A host can compose the lower-level services or use the `MnemeCore` facade.
 
 Lifecycle states include `active`, `stale`, `superseded`, `archived`, and `deleted`. Hard deletion increments generation so old projections and search results become invalid.
 
-## Evaluation
+## 🧪 Evaluation
 
 Run the deterministic release gate:
 
@@ -289,7 +289,7 @@ The initial standalone snapshot reports:
 173 passed, 1 skipped
 ```
 
-## Current Limits
+## ⚠️ Current Limits
 
 - Retrieval is lexical-first; semantic recall depends on an embedding provider.
 - Each scope uses one SQLite database and is optimized for a single writer.
@@ -298,7 +298,7 @@ The initial standalone snapshot reports:
 - Safety scanning is rule-based, not a complete policy engine.
 - Indexing and query performance at very large scopes still need systematic benchmarks.
 
-## Documentation
+## 📚 Documentation
 
 | Document | Contents |
 | --- | --- |
@@ -308,10 +308,10 @@ The initial standalone snapshot reports:
 | [Resurface notes](../resurface.md) | Retrieval-service research |
 | [Research index](../research/README.md) | Benchmark evidence and design audits |
 
-## Contributing
+## 🤝 Contributing
 
 Keep memory-domain logic inside `mneme/`, harness behavior inside adapters, and benchmark control flow inside `bench/`. Changes to those contracts should include lifecycle, persistence, retrieval, and recovery tests.
 
-## License
+## ⚖️ License
 
 MIT
