@@ -14,7 +14,6 @@ from mneme import (
     RetrievalService,
     ScopeWorkspace,
     SearchDomain,
-    SearchHit,
     SearchRequest,
     SemanticIndex,
 )
@@ -505,6 +504,82 @@ def test_oversized_temporal_window_keeps_lexical_route(tmp_path: Path) -> None:
     assert diagnostic.status == "unavailable"
 
 
+def test_memory_recent_applies_lifecycle_and_verification_filters(
+    tmp_path: Path,
+) -> None:
+    current = [NOW + timedelta(minutes=3)]
+    store, index, _, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("memory_recent",),
+            temporal_enabled=True,
+        ),
+        clock=lambda: current[0],
+    )
+    store.create_note(
+        "notes/active.md",
+        "# Active\n\nshared active",
+        note_id="active",
+        now=NOW,
+    )
+    store.create_note(
+        "notes/expired.md",
+        "# Expired\n\nshared expired",
+        note_id="expired",
+        valid_until=NOW + timedelta(minutes=1),
+        now=NOW,
+    )
+    deleted_evidence = store.append_evidence(
+        "deleted-evidence",
+        "delete evidence",
+        now=NOW,
+    )
+    store.create_note(
+        "notes/deleted.md",
+        "# Deleted\n\nshared deleted",
+        note_id="deleted",
+        evidence_refs=(deleted_evidence,),
+        now=NOW,
+    )
+    store.create_note(
+        "notes/changed.md",
+        "# Changed\n\nshared old body",
+        note_id="changed",
+        now=NOW,
+    )
+    store.delete_note(
+        "deleted",
+        expected_revision=1,
+        expected_generation=store.generation().generation,
+        actor="test",
+        reason="deleted",
+        evidence_refs=(deleted_evidence,),
+        now=NOW + timedelta(minutes=1),
+    )
+    store.verify_note(
+        "changed",
+        expected_revision=1,
+        now=NOW + timedelta(minutes=1),
+    )
+    store.update_note(
+        "changed",
+        "# Changed\n\nshared new body",
+        expected_revision=1,
+        now=NOW + timedelta(minutes=2),
+    )
+    index.rebuild(store)
+
+    results = service.search(
+        search(
+            "shared",
+            after=NOW - timedelta(minutes=1),
+            before=NOW + timedelta(minutes=5),
+        )
+    )
+
+    assert [hit.note_id for hit in results.hits] == ["active"]
+
+
 def test_temporal_route_is_absent_when_disabled(tmp_path: Path) -> None:
     store, index, _, service = make_service(
         tmp_path,
@@ -712,6 +787,22 @@ def test_duplicate_lexical_and_graph_hit_keeps_relation_provenance(
     }
     assert hit.related_to is not None
     assert hit.relation_kind == "link"
+    relation = next(
+        item
+        for item in hit.relations
+        if item.route == "memory_graph"
+        and item.related_to == hit.related_to
+        and item.relation_kind == "link"
+    )
+    assert relation.distance == 1
+    assert relation.weight is not None
+    assert {
+        "scope",
+        "active",
+        "not_expired",
+        "verification",
+        "content_hash",
+    }.issubset(relation.lifecycle_filters)
     assert any(
         relation.route == "memory_graph"
         and relation.related_to == hit.related_to
@@ -720,22 +811,36 @@ def test_duplicate_lexical_and_graph_hit_keeps_relation_provenance(
     )
 
 
-def test_relation_seed_set_is_cursor_independent(tmp_path: Path) -> None:
+def test_real_pagination_keeps_relation_seed_set_stable(tmp_path: Path) -> None:
     store, index, _, service = make_service(
         tmp_path,
         policy=RetrievalPolicy(
-            enabled_routes=("memory_graph",),
+            enabled_routes=(
+                "memory_fts",
+                "semantic_memory",
+                "memory_graph",
+            ),
             graph_enabled=True,
             relation_seed_limit=1,
+            minimum_candidates=1,
+            candidate_multiplier=1,
+            maximum_candidates=10,
         ),
+        semantic=True,
     )
-    for name in ("one", "two"):
-        store.create_note(
-            f"notes/{name}.md",
-            f"# {name}\n\nshared\n\nSee [Target](target-{name}.md).",
-            note_id=name,
-            now=NOW,
-        )
+    store.create_note(
+        "notes/a.md",
+        "# A\n\nshared alpha\n\nSee [Target A](target-a.md).",
+        note_id="a",
+        now=NOW,
+    )
+    store.create_note(
+        "notes/b.md",
+        "# B\n\nshared target\n\nSee [Target B](target-b.md).",
+        note_id="b",
+        now=NOW,
+    )
+    for name in ("a", "b"):
         store.create_note(
             f"notes/target-{name}.md",
             f"# Target {name}\n\ntarget body",
@@ -743,40 +848,21 @@ def test_relation_seed_set_is_cursor_independent(tmp_path: Path) -> None:
             now=NOW,
         )
     index.rebuild(store)
-    coarse = (
-        SearchHit(
-            domain=SearchDomain.MEMORY,
-            source_id="one",
-            note_id="one",
-            path="notes/one.md",
-            excerpt="shared",
-            score=1.0,
-            content_hash="a" * 64,
-        ),
-        SearchHit(
-            domain=SearchDomain.MEMORY,
-            source_id="two",
-            note_id="two",
-            path="notes/two.md",
-            excerpt="shared",
-            score=0.9,
-            content_hash="b" * 64,
-        ),
-    )
 
-    first, _ = service._memory_graph_hits(
-        coarse,
-        search("shared", limit=1, cursor=0),
-        now=NOW,
-    )
-    second, _ = service._memory_graph_hits(
-        coarse,
-        search("shared", limit=1, cursor=1),
-        now=NOW,
-    )
+    first_page = service.search(search("shared", limit=1, cursor=0))
+    second_page = service.search(search("shared", limit=2, cursor=1))
 
-    assert {hit.note_id for hit in first} == {"target-one"}
-    assert {hit.note_id for hit in second} == {"target-one"}
+    assert [hit.note_id for hit in first_page.hits] == ["a"]
+    graph_hits = [
+        hit
+        for hit in second_page.hits
+        if "memory_graph" in {route.route for route in hit.routes}
+    ]
+    assert {hit.note_id for hit in graph_hits} == {"target-a"}
+    assert all(
+        hit.related_to == first_page.hits[0].source_id
+        for hit in graph_hits
+    )
 
 
 def test_link_relation_generation_rejects_stale_rows(tmp_path: Path) -> None:
@@ -813,6 +899,148 @@ def test_link_relation_generation_rejects_stale_rows(tmp_path: Path) -> None:
         connection.close()
 
     assert index.graph_relations(("a",), limit=10) == ()
+
+
+def test_memory_graph_excludes_deleted_superseded_and_changed_targets(
+    tmp_path: Path,
+) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("memory_fts", "memory_graph"),
+            graph_enabled=True,
+        ),
+    )
+    store.create_note(
+        "notes/a.md",
+        "# A\n\nbridge needle\n\n"
+        "See [Deleted](deleted.md), [Superseded](superseded.md), "
+        "[Changed](changed.md).",
+        note_id="a",
+        now=NOW,
+    )
+    target_refs = {}
+    for name in ("deleted", "superseded", "changed"):
+        target_refs[name] = store.append_evidence(
+            f"{name}-evidence",
+            f"{name} evidence",
+            now=NOW,
+        )
+        store.create_note(
+            f"notes/{name}.md",
+            f"# {name}\n\n{name} body",
+            note_id=name,
+            evidence_refs=(target_refs[name],),
+            now=NOW,
+        )
+    store.create_note(
+        "notes/successor.md",
+        "# Successor\n\nsuccessor body",
+        note_id="successor",
+        now=NOW,
+    )
+    index.rebuild(store)
+
+    store.delete_note(
+        "deleted",
+        expected_revision=1,
+        expected_generation=store.generation().generation,
+        actor="test",
+        reason="deleted",
+        evidence_refs=(target_refs["deleted"],),
+        now=NOW + timedelta(minutes=1),
+    )
+    store.supersede_note(
+        "superseded",
+        "successor",
+        expected_revision=1,
+        expected_generation=store.generation().generation,
+        actor="test",
+        reason="superseded",
+        evidence_refs=(target_refs["superseded"],),
+        now=NOW + timedelta(minutes=2),
+    )
+    store.verify_note(
+        "changed",
+        expected_revision=1,
+        now=NOW + timedelta(minutes=3),
+    )
+    store.update_note(
+        "changed",
+        "# changed\n\nchanged body with new hash",
+        expected_revision=1,
+        now=NOW + timedelta(minutes=4),
+    )
+
+    results = service.search(search("needle"))
+
+    assert [hit.note_id for hit in results.hits] == ["a"]
+
+
+def test_superseded_by_direction_and_inactive_seed_exclusion(
+    tmp_path: Path,
+) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("memory_fts", "memory_graph"),
+            graph_enabled=True,
+        ),
+    )
+    old_evidence = store.append_evidence(
+        "old-evidence",
+        "old supersession evidence",
+        now=NOW,
+    )
+    store.create_note(
+        "notes/old.md",
+        "# Old\n\nshared old value",
+        note_id="old",
+        evidence_refs=(old_evidence,),
+        now=NOW,
+    )
+    store.create_note(
+        "notes/new.md",
+        "# New\n\nshared new value",
+        note_id="new",
+        now=NOW,
+    )
+    index.rebuild(store)
+    store.supersede_note(
+        "old",
+        "new",
+        expected_revision=1,
+        expected_generation=store.generation().generation,
+        actor="test",
+        reason="replacement",
+        evidence_refs=(old_evidence,),
+        now=NOW + timedelta(minutes=1),
+    )
+
+    old_relations = index.graph_relations(("old",), limit=10)
+    supersession = next(
+        relation
+        for relation in old_relations
+        if relation.kind == "superseded_by"
+    )
+    assert supersession.source_note_id == "old"
+    assert supersession.target_note_id == "new"
+    assert supersession.weight == 1.1
+    assert all(
+        not (
+            relation.kind == "superseded_by"
+            and relation.source_note_id == "new"
+        )
+        for relation in index.graph_relations(("new",), limit=10)
+    )
+
+    results = service.search(search("shared"))
+
+    assert [hit.note_id for hit in results.hits] == ["new"]
+    assert all(
+        hit.note_id != "old"
+        for hit in results.hits
+    )
 
 
 def test_memory_graph_skips_invisible_target(tmp_path: Path) -> None:
@@ -920,6 +1148,40 @@ def test_memory_hierarchy_depth_bounds_children(tmp_path: Path) -> None:
     }
 
 
+def test_memory_hierarchy_reports_expansion_distance(tmp_path: Path) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("memory_fts", "memory_hierarchy"),
+            hierarchy_enabled=True,
+            hierarchy_depth=2,
+        ),
+    )
+    store.create_note(
+        "notes/distance.md",
+        "# Root\n\nroot needle\n\n"
+        "## Child\n\nchild body\n\n"
+        "### Grandchild\n\ngrandchild body",
+        note_id="distance",
+        now=NOW,
+    )
+    index.rebuild(store)
+
+    results = service.search(search("needle"))
+
+    grandchild = next(
+        hit
+        for hit in results.hits
+        if hit.heading_path == ("Root", "Child", "Grandchild")
+    )
+    relation = next(
+        item
+        for item in grandchild.relations
+        if item.route == "memory_hierarchy"
+    )
+    assert relation.distance == 2
+
+
 def test_evidence_hierarchy_adds_child_elements_before_rrf(
     tmp_path: Path,
 ) -> None:
@@ -964,6 +1226,69 @@ def test_evidence_hierarchy_adds_child_elements_before_rrf(
         if item.route == "evidence_hierarchy"
     )
     assert diagnostic.latency_ms is not None
+
+
+def test_evidence_hierarchy_parent_and_siblings_stay_in_scope(
+    tmp_path: Path,
+) -> None:
+    store, _, evidence, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=(
+                "evidence_element_fts",
+                "evidence_hierarchy",
+            ),
+            hierarchy_enabled=True,
+        ),
+    )
+    for session_id, sibling in (
+        ("session-one", "One sibling"),
+        ("session-two", "Two sibling"),
+    ):
+        store.append_evidence(
+            session_id,
+            f"RootWebArea '{session_id}'\n"
+            "State: 0\n"
+            "Accessibility tree:\n"
+            "  main '', visible\n"
+            "    button 'Ship', clickable, visible\n"
+            f"    button '{sibling}', clickable, visible",
+            kind="benchmark_trajectory",
+            now=NOW,
+        )
+    evidence.rebuild()
+
+    results = service.search(
+        search(
+            "Ship",
+            domain=SearchDomain.EVIDENCE,
+            limit=20,
+        )
+    )
+
+    hierarchy_hits = [
+        hit
+        for hit in results.hits
+        if "evidence_hierarchy" in {route.route for route in hit.routes}
+    ]
+    assert {hit.session_id for hit in hierarchy_hits} == {
+        "session-one",
+        "session-two",
+    }
+    for hit in hierarchy_hits:
+        relation_kinds = {
+            relation.relation_kind
+            for relation in hit.relations
+            if relation.route == "evidence_hierarchy"
+        }
+        assert {"event_parent", "element_sibling"}.issubset(relation_kinds)
+        assert all(
+            relation.distance == 1
+            and "scope" in relation.lifecycle_filters
+            and "session_parent" in relation.lifecycle_filters
+            for relation in hit.relations
+            if relation.route == "evidence_hierarchy"
+        )
 
 
 def test_relation_routes_are_absent_when_disabled(tmp_path: Path) -> None:

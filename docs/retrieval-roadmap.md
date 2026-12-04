@@ -69,8 +69,14 @@ query
 
 - graph target 重新应用时间窗口和 `path_prefix`；
 - relation seed 使用固定 `relation_seed_limit`，不随分页游标增长；
+- 每条基础 route 先截断到固定 seed 预算，再形成跨页稳定的 RRF seed pool；
 - `note_links` 带 generation 和 weight，过期关系不参与查询；
-- RRF 独立聚合 `RelationContribution`，重复命中不会丢失关系来源；
+- RRF 独立聚合 `RelationContribution`，记录展开距离、weight 和 lifecycle
+  filters，重复命中不会丢失关系来源；
+- evidence event 与 atomic element 保持 lineage 去重，但 parent/sibling
+  relation provenance 会同时保留；
+- `superseded_by` 保持 old -> successor 方向供审计，但 inactive old 不进入
+  默认搜索 seed；
 - reranker 的 top-N 受 `maximum_candidates` 约束，坏回包和 provider 异常默认
   fail open，缺失向量不标记为已重排；
 - temporal、hierarchy、graph 和 rerank 都提供 latency 诊断。

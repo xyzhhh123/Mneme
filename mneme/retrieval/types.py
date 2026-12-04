@@ -36,7 +36,9 @@ class RelationContribution:
     route: str
     related_to: str
     relation_kind: str
-    score: float | None = None
+    distance: int = 1
+    weight: float | None = None
+    lifecycle_filters: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

@@ -284,21 +284,24 @@ class RetrievalService:
             now=now,
         )
         base_groups = (lexical, semantic, recent)
-        coarse = self._fuse_ranked_hits(base_groups)
+        base_fused = self._fuse_ranked_hits(base_groups)
+        relation_seed_pool = self._fuse_ranked_hits(
+            self._relation_seed_groups(base_groups)
+        )
         hierarchy, hierarchy_diagnostics = self._memory_hierarchy_hits(
-            coarse,
+            relation_seed_pool,
             request,
             now=now,
         )
         graph, graph_diagnostics = self._memory_graph_hits(
-            coarse,
+            relation_seed_pool,
             request,
             now=now,
         )
         fused = (
             self._fuse_ranked_hits((*base_groups, hierarchy, graph))
             if hierarchy or graph
-            else coarse
+            else base_fused
         )
         fused, rerank_diagnostics = self._rerank_if_enabled(fused, request)
         fused = _select_hits(fused, request)
@@ -344,6 +347,7 @@ class RetrievalService:
                 MemoryRecord,
                 str,
                 float,
+                int,
             ]
         ] = []
         for seed_order, seed in enumerate(self._memory_relation_seeds(coarse)):
@@ -364,7 +368,7 @@ class RetrievalService:
                 )
                 if relation is None:
                     continue
-                relation_kind, priority, score = relation
+                relation_kind, priority, score, distance = relation
                 ranked.append(
                     (
                         seed_order,
@@ -375,6 +379,7 @@ class RetrievalService:
                         record,
                         relation_kind,
                         score,
+                        distance,
                     )
                 )
         ranked.sort(
@@ -389,7 +394,17 @@ class RetrievalService:
 
         seen: set[tuple[str, str]] = set()
         hits: list[SearchHit] = []
-        for _, _, _, seed, unit, record, relation_kind, score in ranked:
+        for (
+            _,
+            _,
+            _,
+            seed,
+            unit,
+            record,
+            relation_kind,
+            score,
+            distance,
+        ) in ranked:
             key = ("memory", f"{unit.note_id}:{unit.line_start}-{unit.line_end}")
             if key in seen:
                 continue
@@ -404,6 +419,8 @@ class RetrievalService:
                     score=score,
                     related_to=seed.source_id,
                     relation_kind=relation_kind,
+                    relation_distance=distance,
+                    relation_filters=_memory_relation_filters(request),
                 )
             )
             if len(hits) >= limit:
@@ -494,6 +511,8 @@ class RetrievalService:
                         score=_relation_score(relation),
                         related_to=seed.source_id,
                         relation_kind=relation.kind,
+                        relation_distance=1,
+                        relation_filters=_memory_relation_filters(request),
                     )
                 )
                 if len(hits) >= limit:
@@ -528,6 +547,15 @@ class RetrievalService:
             and self.policy.route_enabled("memory_graph")
         )
 
+    def _relation_seed_groups(
+        self,
+        groups: tuple[tuple[SearchHit, ...], ...],
+    ) -> tuple[tuple[SearchHit, ...], ...]:
+        return tuple(
+            group[: self.policy.relation_seed_limit]
+            for group in groups
+        )
+
     def _evidence_relation_routes_active(self) -> bool:
         return (
             self.policy.hierarchy_enabled
@@ -545,6 +573,8 @@ class RetrievalService:
         score: float,
         related_to: str | None,
         relation_kind: str | None,
+        relation_distance: int = 1,
+        relation_filters: tuple[str, ...] = (),
     ) -> SearchHit:
         relations = (
             (
@@ -552,7 +582,9 @@ class RetrievalService:
                     route=route,
                     related_to=related_to,
                     relation_kind=relation_kind,
-                    score=score,
+                    distance=relation_distance,
+                    weight=score,
+                    lifecycle_filters=relation_filters,
                 ),
             )
             if related_to is not None and relation_kind is not None
@@ -853,7 +885,9 @@ class RetrievalService:
             now=now,
         )
         coarse = _select_hits(
-            self._fuse_ranked_hits((events, semantic, recent)),
+            self._fuse_ranked_hits(
+                self._relation_seed_groups((events, semantic, recent))
+            ),
             request,
         )
         coarse_parent_ids = tuple(
@@ -909,7 +943,11 @@ class RetrievalService:
                 limit=self.policy.semantic_element_limit,
             )
         hierarchy, hierarchy_diagnostics = self._evidence_hierarchy_hits(
-            coarse + elements + semantic_elements,
+            (
+                coarse
+                + elements[: self.policy.relation_seed_limit]
+                + semantic_elements[: self.policy.relation_seed_limit]
+            ),
             request,
         )
         fused = self._fuse_ranked_hits(
@@ -1157,7 +1195,9 @@ class RetrievalService:
                     route=route,
                     related_to=related_to,
                     relation_kind=relation_kind,
-                    score=score,
+                    distance=1,
+                    weight=score,
+                    lifecycle_filters=_evidence_relation_filters(request),
                 ),
             )
             if related_to is not None and relation_kind is not None
@@ -1210,7 +1250,9 @@ class RetrievalService:
                     route=route,
                     related_to=related_to,
                     relation_kind=relation_kind,
-                    score=score,
+                    distance=1,
+                    weight=score,
+                    lifecycle_filters=_evidence_relation_filters(request),
                 ),
             )
             if related_to is not None and relation_kind is not None
@@ -1769,7 +1811,7 @@ class RetrievalService:
         routes: dict[tuple[str, str], dict[str, RouteContribution]] = {}
         relations: dict[
             tuple[str, str],
-            dict[tuple[str, str, str], RelationContribution],
+            dict[tuple[str, str, str, int], RelationContribution],
         ] = {}
         first_seen: dict[tuple[str, str], int] = {}
         next_order = 0
@@ -1806,7 +1848,7 @@ class RetrievalService:
                             route=contribution.route,
                             related_to=hit.related_to,
                             relation_kind=hit.relation_kind,
-                            score=contribution.score,
+                            weight=contribution.score,
                         )
                         for contribution in contributions
                     )
@@ -1815,6 +1857,7 @@ class RetrievalService:
                         relation.route,
                         relation.related_to,
                         relation.relation_kind,
+                        relation.distance,
                     )
                     relation_map.setdefault(relation_key, relation)
                 existing = hits.get(key)
@@ -1829,6 +1872,7 @@ class RetrievalService:
                         item.route,
                         item.related_to,
                         item.relation_kind,
+                        item.distance,
                     ),
                 )
             )
@@ -2157,12 +2201,38 @@ def _memory_unit_matches_request(
     )
 
 
+def _memory_relation_filters(request: SearchRequest) -> tuple[str, ...]:
+    filters = [
+        "scope",
+        "active",
+        "not_expired",
+        "verification",
+        "content_hash",
+    ]
+    if request.path_prefix is not None:
+        filters.append("path_prefix")
+    if request.after is not None and request.before is not None:
+        filters.append("time_window")
+    return tuple(filters)
+
+
+def _evidence_relation_filters(request: SearchRequest) -> tuple[str, ...]:
+    filters = ["scope", "session_parent", "content_hash"]
+    if request.session_ids:
+        filters.append("session_filter")
+    if request.parent_source_ids:
+        filters.append("parent_filter")
+    if request.after is not None and request.before is not None:
+        filters.append("time_window")
+    return tuple(filters)
+
+
 def _heading_relation(
     seed_path: tuple[str, ...],
     candidate_path: tuple[str, ...],
     *,
     depth: int,
-) -> tuple[str, int, float] | None:
+) -> tuple[str, int, float, int] | None:
     if not seed_path or seed_path == candidate_path:
         return None
     if (
@@ -2171,20 +2241,20 @@ def _heading_relation(
     ):
         distance = len(seed_path) - len(candidate_path)
         if distance <= depth:
-            return ("heading_parent", 0, 1.0 / distance)
+            return ("heading_parent", 0, 1.0 / distance, distance)
     if (
         len(candidate_path) > len(seed_path)
         and candidate_path[: len(seed_path)] == seed_path
     ):
         distance = len(candidate_path) - len(seed_path)
         if distance <= depth:
-            return ("heading_child", 2, 0.8 / distance)
+            return ("heading_child", 2, 0.8 / distance, distance)
     if (
         len(candidate_path) == len(seed_path)
         and candidate_path[:-1] == seed_path[:-1]
         and candidate_path[-1] != seed_path[-1]
     ):
-        return ("heading_sibling", 1, 0.7)
+        return ("heading_sibling", 1, 0.7, 1)
     return None
 
 

@@ -1230,11 +1230,18 @@ K2-K4 的实现补充如下：
   绕过原搜索范围；
 - `evidence_hierarchy` 从 `parent_source_id` 和 `element_order` 生成 parent event、
   child element 和 sibling element 候选；
-- relation expansion 的 seed 数量由 `relation_seed_limit` 固定，不随
-  `cursor + limit` 增长；
+- relation expansion 先按 `relation_seed_limit` 截断每条基础 route，再融合成
+  稳定 seed pool；seed 集合不随 `cursor + limit` 增长；
 - relation candidates 在 RRF 前进入候选组，并用 `related_to` 和
   `relation_kind` 保留来源；重复 source identity 融合时，relation provenance
   独立聚合，不会因保留 lexical hit 而丢失；
+- `RelationContribution` 记录 route、seed、relation kind、展开距离、weight
+  和经过的 lifecycle/visibility filters；
+- evidence event 与 atomic element 继续按 lineage 去重，但 parent event 和
+  sibling element 的 relation provenance 会在 surviving element 上独立聚合，
+  不会因 source identity 合并而丢失；
+- `superseded_by` 保留方向性供索引审计，但 superseded 来源不进入默认 active
+  search seed，不能借关系边重新暴露 inactive 内容；
 - optional reranker 在 RRF 后只处理有界 top-N，并保留 `rrf_score`、
   `rerank_score` 和诊断；
 - reranker top-N 受 `maximum_candidates` 约束；坏回包或 provider 异常默认
