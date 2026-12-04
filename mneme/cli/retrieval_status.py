@@ -41,7 +41,25 @@ def main(argv: list[str] | None = None) -> int:
         print(str(exc), file=sys.stderr)
         return 3
 
-    payload = status.as_dict()
+    payload = {
+        "schema_version": status.schema_version,
+        "status": "ok",
+        "counts": {
+            "pending_vectors": status.pending_vectors,
+            "missing_documents": status.missing_documents,
+            "document_space_bytes": status.document_space.get("bytes", 0),
+        },
+        "errors": [],
+        "generation": {
+            "memory": status.memory_generation,
+            "evidence": status.evidence_generation,
+            "semantic_epoch": status.semantic_epoch,
+            "document_vectors": status.document_vector_generation,
+        },
+        "provider_identity": status.provider_identity,
+        "routes": status.routes,
+        "document_space": status.document_space,
+    }
     if args.json:
         print(json.dumps(payload, ensure_ascii=False, sort_keys=True))
     else:

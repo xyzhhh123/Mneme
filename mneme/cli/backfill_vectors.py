@@ -46,12 +46,18 @@ def main(argv: list[str] | None = None) -> int:
         if args.dry_run:
             completed = 0
             remaining = len(semantic.missing_document_hashes())
+            errors = []
         else:
-            completed = semantic.backfill_documents(
+            result = semantic.backfill_documents_with_report(
                 batch_size=args.batch,
                 deadline_seconds=args.deadline_seconds,
             )
+            completed = result.completed
             remaining = len(semantic.missing_document_hashes())
+            errors = [
+                {"content_hash": content_hash, "reason": reason}
+                for content_hash, reason in sorted(result.failed.items())
+            ]
     except SemanticBusy as exc:
         print(str(exc), file=sys.stderr)
         return 2
@@ -68,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         ),
         "counts": {"completed": completed, "remaining": remaining},
         "generation": asdict(semantic.generation_snapshot()),
-        "errors": [],
+        "errors": errors,
     }
     if args.json:
         print(json.dumps(payload, ensure_ascii=False, sort_keys=True))

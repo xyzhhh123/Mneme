@@ -5,6 +5,7 @@ from .builder import IndexedUnit, IndexStats, MemoryIndex, MemoryRelation
 from .evidence import EvidenceDocument, EvidenceIndex, EvidenceIndexStats
 from .semantic import (
     PrebuildStatus,
+    SemanticBackfillResult,
     SemanticCandidate,
     SemanticDocument,
     SemanticGenerationSnapshot,
@@ -31,4 +32,5 @@ __all__ = [
     "SemanticPrebuildCoordinator",
     "SemanticSearchStats",
     "PrebuildStatus",
+    "SemanticBackfillResult",
 ]

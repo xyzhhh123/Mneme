@@ -11,6 +11,7 @@ from mneme import (
     SemanticIndex,
 )
 from mneme.cli import backfill_vectors, missing_vectors, retrieval_status
+from mneme.ai.embeddings import EmbeddingUnavailable
 
 NOW = datetime(2026, 12, 4, tzinfo=timezone.utc)
 
@@ -22,6 +23,14 @@ class FakeEmbedder:
     def embed(self, texts, *, timeout_seconds=None):
         del timeout_seconds
         return tuple((1.0, 0.0) for _ in texts)
+
+
+class FailingEmbedder(FakeEmbedder):
+    identity = "failing:2"
+
+    def embed(self, texts, *, timeout_seconds=None):
+        del texts, timeout_seconds
+        raise EmbeddingUnavailable("provider failed")
 
 
 def make_scope(path: Path):
@@ -88,7 +97,10 @@ def test_retrieval_status_cli_is_structured_and_secret_free(
     payload = json.loads(output)
     assert exit_code == 0
     assert payload["schema_version"] == 1
-    assert payload["missing_documents"] == 1
+    assert payload["status"] == "ok"
+    assert payload["counts"]["missing_documents"] == 1
+    assert "generation" in payload
+    assert payload["errors"] == []
     assert "secret.example" not in output
     assert "api_key" not in output
 
@@ -136,3 +148,34 @@ def test_backfill_cli_dry_run_does_not_call_provider(
     assert exit_code == 1
     assert payload["status"] == "dry-run"
     assert payload["counts"]["remaining"] == 1
+
+
+def test_backfill_report_reconciles_provider_failure_per_record(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "project"
+    store, index, evidence = make_scope(path)
+    store.create_note(
+        "notes/two.md",
+        "# Two\n\nsecond hidden concept",
+        note_id="two",
+        now=NOW,
+    )
+    index.rebuild(store)
+    semantic = SemanticIndex(
+        workspace=store.workspace,
+        store=store,
+        memory_index=index,
+        evidence_index=evidence,
+        provider=FailingEmbedder(),
+        prebuild_on_write=False,
+    )
+
+    result = semantic.backfill_documents_with_report(
+        batch_size=1,
+        deadline_seconds=5,
+    )
+
+    assert result.completed == 0
+    assert len(result.failed) == 2
+    assert result.deferred == 0

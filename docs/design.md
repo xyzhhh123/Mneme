@@ -1262,14 +1262,17 @@ semantic retrieval 的索引与失效边界进一步明确：
 - `EvidenceIndex` 在完整或单 session rebuild 的同一事务内递增 evidence generation；
 - `SemanticSpaceIndex` 保存带 reader lease 的 document/vector snapshot；
 - generation 变化时旧 space 标记 retire，active reader 继续使用旧 snapshot；
-- space byte budget 采用 scope-local 统计，不跨 scope 共享未经评审的 vector pool；
+- process-wide space registry 提供全局 hard budget、per-scope soft budget、
+  idle LRU 淘汰和 leased-space 保护；
 - search、space build 和 vector embedding 都有独立有界并发槽位；
 - bus 作为可重试 route diagnostic，unavailable/timeout 继续 fail-open，
   integrity failure 则上抛；
 - `SearchRequest.cursor` 保持整数 API，内部编码 snapshot token + offset；
-- snapshot 有 TTL 和数量上限，过期或签名不匹配时返回 `cursor_status=stale`；
+- snapshot 有 TTL、数量上限和 bytes budget，过期或签名不匹配时返回
+  `cursor_status=stale`；
 - `mneme-missing-vectors`、`mneme-backfill-vectors` 和
-  `mneme-retrieval-status` 提供只读事实检查、dry-run、回填和结构化状态输出。
+  `mneme-retrieval-status` 提供只读事实检查、dry-run、per-record reconcile
+  回填和统一 JSON envelope。
 
 Memory search 与 session/history search 必须分开：
 

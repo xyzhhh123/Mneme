@@ -23,6 +23,7 @@ from .builder import MemoryIndex
 from .evidence import EvidenceIndex
 
 _SEMANTIC_SCHEMA_VERSION = 1
+_SEMANTIC_SCHEMA_VERSION_KEY = "semantic:schema_version"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS semantic_vectors (
@@ -112,6 +113,13 @@ class SemanticGenerationSnapshot:
     schema_version: int
 
 
+@dataclass(frozen=True, slots=True)
+class SemanticBackfillResult:
+    completed: int
+    failed: dict[str, str]
+    deferred: int
+
+
 @dataclass(slots=True)
 class SemanticSpaceIndex:
     """Immutable document view plus its currently cached document vectors."""
@@ -122,8 +130,119 @@ class SemanticSpaceIndex:
     documents: tuple[SemanticDocument, ...]
     vectors: dict[str, tuple[float, ...]]
     estimated_bytes: int
+    key: tuple[str, str]
+    scope_budget_bytes: int
     lease_count: int = 0
     retired: bool = False
+
+
+class SemanticSpaceRegistry:
+    """Process-wide leased space cache with a hard byte budget."""
+
+    def __init__(self, hard_budget_bytes: int = 256 * 1024 * 1024) -> None:
+        self._lock = threading.RLock()
+        self._spaces: OrderedDict[tuple[str, str], SemanticSpaceIndex] = (
+            OrderedDict()
+        )
+        self.hard_budget_bytes = hard_budget_bytes
+        self._leases = 0
+        self._retires = 0
+        self._evictions = 0
+
+    def configure_budget(self, hard_budget_bytes: int | None) -> None:
+        if hard_budget_bytes is None:
+            return
+        if hard_budget_bytes < 1:
+            raise InvalidRecordError("process vector budget must be positive")
+        with self._lock:
+            self.hard_budget_bytes = hard_budget_bytes
+            self._fit_budget(keep=None)
+
+    def get(
+        self,
+        key: tuple[str, str],
+        *,
+        generation: SemanticGenerationSnapshot,
+        vector_generation: int,
+    ) -> SemanticSpaceIndex | None:
+        with self._lock:
+            space = self._spaces.get(key)
+            if (
+                space is None
+                or space.retired
+                or space.generation != generation
+                or space.vector_generation != vector_generation
+            ):
+                return None
+            self._spaces.move_to_end(key)
+            space.lease_count += 1
+            self._leases += 1
+            return space
+
+    def put(
+        self,
+        space: SemanticSpaceIndex,
+        *,
+        cacheable: bool,
+    ) -> bool:
+        with self._lock:
+            previous = self._spaces.pop(space.key, None)
+            if previous is not None and previous is not space:
+                previous.retired = True
+                self._retires += 1
+            if not cacheable or space.estimated_bytes > self.hard_budget_bytes:
+                space.retired = True
+                self._evictions += 1
+                self._fit_budget(keep=None)
+                return False
+            self._spaces[space.key] = space
+            self._spaces.move_to_end(space.key)
+            self._fit_budget(keep=space.key)
+            return self._spaces.get(space.key) is space
+
+    def release(self, space: SemanticSpaceIndex) -> None:
+        with self._lock:
+            space.lease_count = max(0, space.lease_count - 1)
+            if (
+                space.retired
+                and space.lease_count == 0
+                and self._spaces.get(space.key) is space
+            ):
+                self._spaces.pop(space.key, None)
+            self._fit_budget(keep=None)
+
+    def retire(self, space: SemanticSpaceIndex) -> None:
+        with self._lock:
+            space.retired = True
+            self._retires += 1
+
+    def status(self) -> dict[str, object]:
+        with self._lock:
+            return {
+                "spaces": len(self._spaces),
+                "bytes": sum(
+                    space.estimated_bytes for space in self._spaces.values()
+                ),
+                "hard_budget_bytes": self.hard_budget_bytes,
+                "leases": self._leases,
+                "retires": self._retires,
+                "evictions": self._evictions,
+            }
+
+    def _fit_budget(self, *, keep: tuple[str, str] | None) -> None:
+        total = sum(space.estimated_bytes for space in self._spaces.values())
+        for key, space in tuple(self._spaces.items()):
+            if total <= self.hard_budget_bytes:
+                break
+            if key == keep or space.lease_count > 0:
+                continue
+            self._spaces.pop(key, None)
+            space.retired = True
+            total -= space.estimated_bytes
+            self._evictions += 1
+
+
+_PROCESS_SPACE_REGISTRY = SemanticSpaceRegistry()
 
 
 @dataclass(frozen=True, slots=True)
@@ -210,7 +329,9 @@ class SemanticIndex:
         batch_size: int = 32,
         max_concurrency: int = 4,
         max_vector_bytes: int = 64 * 1024 * 1024,
+        process_vector_budget_bytes: int = 256 * 1024 * 1024,
         prebuild_on_write: bool = True,
+        kept_index_enabled: bool = True,
     ) -> None:
         if not isinstance(max_documents, int) or isinstance(max_documents, bool) or max_documents < 1:
             raise InvalidRecordError("max_documents must be positive")
@@ -237,12 +358,23 @@ class SemanticIndex:
         self.max_chars_per_document = max_chars_per_document
         self.batch_size = batch_size
         self.max_vector_bytes = max_vector_bytes
+        if process_vector_budget_bytes < 1:
+            raise InvalidRecordError(
+                "process_vector_budget_bytes must be positive"
+            )
+        self.process_vector_budget_bytes = process_vector_budget_bytes
+        self.space_registry = _PROCESS_SPACE_REGISTRY
+        self.space_registry.configure_budget(process_vector_budget_bytes)
         self.max_concurrency = max(1, max_concurrency)
         self._gate = threading.BoundedSemaphore(self.max_concurrency)
         self._heavy_gate = threading.BoundedSemaphore(self.max_concurrency)
         self._build_gate = threading.BoundedSemaphore(1)
         self._documents: tuple[SemanticDocument, ...] = ()
         self._documents_generation: SemanticGenerationSnapshot | None = None
+        self._memory_documents: tuple[SemanticDocument, ...] = ()
+        self._memory_documents_key: tuple[int, int, int] | None = None
+        self._evidence_documents: tuple[SemanticDocument, ...] = ()
+        self._evidence_documents_key: tuple[int, int, int] | None = None
         self._document_space: SemanticSpaceIndex | None = None
         self._space_builds = 0
         self._space_leases = 0
@@ -256,6 +388,7 @@ class SemanticIndex:
         self._vector_cache: OrderedDict[str, tuple[float, ...]] = OrderedDict()
         self._vector_cache_bytes = 0
         self.prebuild = SemanticPrebuildCoordinator(self)
+        self.kept_index_enabled = kept_index_enabled
         if prebuild_on_write and hasattr(self.store, "add_write_listener"):
             self.store.add_write_listener(self.schedule_prebuild)
         self.ensure_schema()
@@ -279,6 +412,20 @@ class SemanticIndex:
         before: datetime | None = None,
         now: datetime | None = None,
     ) -> tuple[SemanticCandidate, ...]:
+        if not self.kept_index_enabled:
+            return self._search_unleased(
+                query,
+                domain=domain,
+                limit=limit,
+                deadline=deadline,
+                backfill_seconds=backfill_seconds,
+                backfill_max_documents=backfill_max_documents,
+                path_prefix=path_prefix,
+                session_ids=session_ids,
+                after=after,
+                before=before,
+                now=now,
+            )
         with self._lease_document_space(deadline=deadline) as space:
             previous = getattr(self._space_local, "space", None)
             self._space_local.space = space
@@ -654,11 +801,50 @@ class SemanticIndex:
                 and self._documents
             ):
                 return self._documents
-        documents = self._read_documents()[: self.max_documents]
+        memory_documents = self._ensure_memory_documents(generation)
+        evidence_documents = self._ensure_evidence_documents(generation)
+        documents = tuple(
+            (memory_documents + evidence_documents)[: self.max_documents]
+        )
         with self._lock:
             self._documents = tuple(documents)
             self._documents_generation = generation
         return self._documents
+
+    def _domain_key(
+        self,
+        generation: int,
+        snapshot: SemanticGenerationSnapshot,
+    ) -> tuple[int, int, int]:
+        return (generation, snapshot.epoch, snapshot.schema_version)
+
+    def _ensure_memory_documents(
+        self,
+        snapshot: SemanticGenerationSnapshot,
+    ) -> tuple[SemanticDocument, ...]:
+        key = self._domain_key(snapshot.memory, snapshot)
+        with self._lock:
+            if key == self._memory_documents_key:
+                return self._memory_documents
+        documents = tuple(self._read_memory_documents())
+        with self._lock:
+            self._memory_documents = documents
+            self._memory_documents_key = key
+        return documents
+
+    def _ensure_evidence_documents(
+        self,
+        snapshot: SemanticGenerationSnapshot,
+    ) -> tuple[SemanticDocument, ...]:
+        key = self._domain_key(snapshot.evidence, snapshot)
+        with self._lock:
+            if key == self._evidence_documents_key:
+                return self._evidence_documents
+        documents = tuple(self._read_evidence_documents())
+        with self._lock:
+            self._evidence_documents = documents
+            self._evidence_documents_key = key
+        return documents
 
     def generation_snapshot(self) -> SemanticGenerationSnapshot:
         return SemanticGenerationSnapshot(
@@ -714,17 +900,17 @@ class SemanticIndex:
     ) -> SemanticSpaceIndex:
         snapshot = self.generation_snapshot()
         vector_generation = self.vector_generation("document")
-        with self._lock:
-            current = self._document_space
-            if (
-                current is not None
-                and not current.retired
-                and current.generation == snapshot
-                and current.vector_generation == vector_generation
-            ):
-                current.lease_count += 1
-                self._space_leases += 1
-                return current
+        identity = self._identity_for("document")
+        space_key = (str(self.workspace.db_path.resolve()), identity)
+        cached = self.space_registry.get(
+            space_key,
+            generation=snapshot,
+            vector_generation=vector_generation,
+        )
+        if cached is not None:
+            self._space_leases += 1
+            self._document_space = cached
+            return cached
 
         remaining = deadline - _monotonic()
         if remaining <= 0:
@@ -735,17 +921,15 @@ class SemanticIndex:
         try:
             snapshot = self.generation_snapshot()
             vector_generation = self.vector_generation("document")
-            with self._lock:
-                current = self._document_space
-                if (
-                    current is not None
-                    and not current.retired
-                    and current.generation == snapshot
-                    and current.vector_generation == vector_generation
-                ):
-                    current.lease_count += 1
-                    self._space_leases += 1
-                    return current
+            cached = self.space_registry.get(
+                space_key,
+                generation=snapshot,
+                vector_generation=vector_generation,
+            )
+            if cached is not None:
+                self._space_leases += 1
+                self._document_space = cached
+                return cached
 
             documents = tuple(self._ensure_documents())
             identity = self._identity_for("document")
@@ -761,6 +945,8 @@ class SemanticIndex:
                 documents=documents,
                 vectors=vectors,
                 estimated_bytes=estimated_bytes,
+                key=space_key,
+                scope_budget_bytes=self.max_vector_bytes,
                 lease_count=1,
             )
 
@@ -768,26 +954,19 @@ class SemanticIndex:
             latest_vector_generation = self.vector_generation("document")
             cacheable = (
                 estimated_bytes <= self.max_vector_bytes
+                and latest_snapshot == snapshot
+                and latest_vector_generation == vector_generation
                 and deadline > _monotonic()
             )
+            kept = self.space_registry.put(space, cacheable=cacheable)
             with self._lock:
                 self._space_builds += 1
                 self._space_leases += 1
-                if (
-                    latest_snapshot != snapshot
-                    or latest_vector_generation != vector_generation
-                ):
-                    space.retired = True
-                    self._space_retires += 1
-                elif not cacheable:
+                if not cacheable:
                     space.retired = True
                     self._space_evictions += 1
                 else:
-                    previous = self._document_space
-                    if previous is not None and previous is not space:
-                        previous.retired = True
-                        self._space_retires += 1
-                    self._document_space = space
+                    self._document_space = space if kept else None
             return space
         finally:
             self._build_gate.release()
@@ -796,8 +975,8 @@ class SemanticIndex:
         self,
         space: SemanticSpaceIndex,
     ) -> None:
+        self.space_registry.release(space)
         with self._lock:
-            space.lease_count = max(0, space.lease_count - 1)
             if (
                 self._document_space is space
                 and space.retired
@@ -854,6 +1033,12 @@ class SemanticIndex:
             connection.close()
 
     def _read_documents(self) -> list[SemanticDocument]:
+        return [
+            *self._read_memory_documents(),
+            *self._read_evidence_documents(),
+        ]
+
+    def _read_memory_documents(self) -> list[SemanticDocument]:
         documents: list[SemanticDocument] = []
         records = {
             record.id: record
@@ -893,6 +1078,13 @@ class SemanticIndex:
                     updated_at=record.updated_at,
                 )
             )
+        documents.sort(
+            key=lambda item: (item.source_id, item.content_start or 0)
+        )
+        return documents
+
+    def _read_evidence_documents(self) -> list[SemanticDocument]:
+        documents: list[SemanticDocument] = []
         for event in self.evidence_index.documents():
             for text, content_start, content_end in _semantic_text_windows(
                 event.content,
@@ -922,11 +1114,7 @@ class SemanticIndex:
                     )
                 )
         documents.sort(
-            key=lambda item: (
-                0 if item.domain == "memory" else 1,
-                item.source_id,
-                item.content_start or 0,
-            )
+            key=lambda item: (item.source_id, item.content_start or 0)
         )
         return documents
 
@@ -1297,6 +1485,17 @@ class SemanticIndex:
         batch_size: int = 32,
         deadline_seconds: float = 300.0,
     ) -> int:
+        return self.backfill_documents_with_report(
+            batch_size=batch_size,
+            deadline_seconds=deadline_seconds,
+        ).completed
+
+    def backfill_documents_with_report(
+        self,
+        *,
+        batch_size: int = 32,
+        deadline_seconds: float = 300.0,
+    ) -> SemanticBackfillResult:
         if (
             isinstance(batch_size, bool)
             or not isinstance(batch_size, int)
@@ -1311,27 +1510,55 @@ class SemanticIndex:
             raise InvalidRecordError("backfill deadline_seconds must be positive")
         missing = set(self.missing_document_hashes())
         if not missing:
-            return 0
+            return SemanticBackfillResult(0, {}, 0)
         text_by_hash: dict[str, str] = {}
         for document in self._ensure_documents():
             if document.text_hash in missing:
                 text_by_hash.setdefault(document.text_hash, document.text)
         deadline = _monotonic() + deadline_seconds
         completed = 0
+        failed: dict[str, str] = {}
+        deferred = 0
         hashes = tuple(text_by_hash)
         for start in range(0, len(hashes), batch_size):
             remaining = deadline - _monotonic()
             if remaining <= 0:
+                deferred = len(hashes) - start
                 break
             batch = hashes[start : start + batch_size]
-            vectors = self._vectors_for_texts(
-                tuple(text_by_hash[content_hash] for content_hash in batch),
-                deadline=min(deadline, _monotonic() + remaining),
-                representation="document",
-                max_backfill=batch_size,
-            )
+            try:
+                vectors = self._vectors_for_texts(
+                    tuple(text_by_hash[content_hash] for content_hash in batch),
+                    deadline=min(deadline, _monotonic() + remaining),
+                    representation="document",
+                    max_backfill=batch_size,
+                )
+            except SemanticBusy as exc:
+                deferred = len(hashes) - start
+                failed.update(
+                    {
+                        content_hash: f"SemanticBusy: {exc}"
+                        for content_hash in batch
+                    }
+                )
+                break
+            except EmbeddingUnavailable as exc:
+                failed.update(
+                    {
+                        content_hash: f"EmbeddingUnavailable: {exc}"
+                        for content_hash in batch
+                    }
+                )
+                continue
             completed += sum(1 for content_hash in batch if content_hash in vectors)
-        return completed
+            failed.update(
+                {
+                    content_hash: "vector missing after embedding"
+                    for content_hash in batch
+                    if content_hash not in vectors
+                }
+            )
+        return SemanticBackfillResult(completed, failed, deferred)
 
     def prebuild_documents(
         self,
@@ -1433,8 +1660,68 @@ class SemanticIndex:
             connection = self._connect()
             try:
                 connection.executescript(_SCHEMA)
+                row = connection.execute(
+                    "SELECT generation FROM semantic_generations WHERE key = ?",
+                    (_SEMANTIC_SCHEMA_VERSION_KEY,),
+                ).fetchone()
+                if row is None:
+                    connection.execute(
+                        "INSERT INTO semantic_generations(key, generation) "
+                        "VALUES (?, ?)",
+                        (_SEMANTIC_SCHEMA_VERSION_KEY, _SEMANTIC_SCHEMA_VERSION),
+                    )
+                    connection.execute(
+                        "INSERT OR IGNORE INTO semantic_generations(key, generation) "
+                        "VALUES ('semantic:epoch', 0)"
+                    )
+                elif int(row["generation"]) != _SEMANTIC_SCHEMA_VERSION:
+                    connection.execute(
+                        "UPDATE semantic_generations SET generation = ? "
+                        "WHERE key = ?",
+                        (_SEMANTIC_SCHEMA_VERSION, _SEMANTIC_SCHEMA_VERSION_KEY),
+                    )
+                    connection.execute(
+                        "INSERT INTO semantic_generations(key, generation) "
+                        "VALUES ('semantic:epoch', 1) "
+                        "ON CONFLICT(key) DO UPDATE SET generation = "
+                        "semantic_generations.generation + 1"
+                    )
             finally:
                 connection.close()
+
+    def bump_epoch(self) -> int:
+        """Invalidate all semantic document/space snapshots."""
+
+        with exclusive_lock(self.workspace.lock_path):
+            connection = self._connect()
+            try:
+                connection.execute(
+                    "INSERT INTO semantic_generations(key, generation) "
+                    "VALUES ('semantic:epoch', 1) "
+                    "ON CONFLICT(key) DO UPDATE SET generation = "
+                    "semantic_generations.generation + 1"
+                )
+                row = connection.execute(
+                    "SELECT generation FROM semantic_generations "
+                    "WHERE key = 'semantic:epoch'"
+                ).fetchone()
+                epoch = int(row["generation"]) if row is not None else 0
+            finally:
+                connection.close()
+        self._invalidate_document_caches()
+        return epoch
+
+    def _invalidate_document_caches(self) -> None:
+        with self._lock:
+            self._documents = ()
+            self._documents_generation = None
+            self._memory_documents = ()
+            self._memory_documents_key = None
+            self._evidence_documents = ()
+            self._evidence_documents_key = None
+            if self._document_space is not None:
+                self._document_space.retired = True
+                self._document_space = None
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(

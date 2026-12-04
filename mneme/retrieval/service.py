@@ -63,6 +63,7 @@ class _SearchSnapshot:
     rows: tuple[SearchHit, ...]
     diagnostics: tuple[RouteDiagnostic, ...]
     expires_at: float
+    estimated_bytes: int
 
 
 class RetrievalService:
@@ -79,6 +80,7 @@ class RetrievalService:
         reranker: CandidateReranker | None = None,
         cursor_snapshot_ttl_seconds: float = 300.0,
         cursor_snapshot_limit: int = 128,
+        cursor_snapshot_bytes_limit: int = 8 * 1024 * 1024,
     ) -> None:
         self.store = store
         self.index = index
@@ -94,9 +96,15 @@ class RetrievalService:
             raise InvalidRecordError(
                 "cursor_snapshot_limit must be positive"
             )
+        if cursor_snapshot_bytes_limit < 1:
+            raise InvalidRecordError(
+                "cursor_snapshot_bytes_limit must be positive"
+            )
         self.cursor_snapshot_ttl_seconds = cursor_snapshot_ttl_seconds
         self.cursor_snapshot_limit = cursor_snapshot_limit
+        self.cursor_snapshot_bytes_limit = cursor_snapshot_bytes_limit
         self._cursor_snapshots: dict[int, _SearchSnapshot] = {}
+        self._cursor_snapshot_bytes = 0
         self._cursor_tokens = 0
         self._cursor_lock = RLock()
         self.reranker = reranker
@@ -149,6 +157,7 @@ class RetrievalService:
                 or snapshot.signature != signature
             ):
                 if snapshot is not None and snapshot.expires_at <= now:
+                    self._cursor_snapshot_bytes -= snapshot.estimated_bytes
                     self._cursor_snapshots.pop(token, None)
                 return SearchResults(
                     request=request,
@@ -408,7 +417,7 @@ class RetrievalService:
             *graph_diagnostics,
             *rerank_diagnostics,
         )
-        hits, next_cursor = self._page_with_snapshot(
+        hits, next_cursor, diagnostics = self._page_with_snapshot(
             fused,
             request,
             diagnostics,
@@ -1095,7 +1104,7 @@ class RetrievalService:
             *hierarchy_diagnostics,
             *rerank_diagnostics,
         )
-        hits, next_cursor = self._page_with_snapshot(
+        hits, next_cursor, diagnostics = self._page_with_snapshot(
             fused,
             request,
             diagnostics,
@@ -1481,7 +1490,22 @@ class RetrievalService:
                     latency_ms=(time.perf_counter() - started) * 1000,
                 ),
             )
-        except (EmbeddingUnavailable, ValueError, sqlite3.DatabaseError) as exc:
+        except sqlite3.DatabaseError as exc:
+            if _is_integrity_database_error(exc):
+                raise RetrievalIntegrityError(str(exc)) from exc
+            if not self.policy.rerank_fail_open:
+                raise
+            return hits, (
+                RouteDiagnostic(
+                    route="rerank",
+                    status="unavailable",
+                    message=f"{type(exc).__name__}: {exc}",
+                    error_class=type(exc).__name__,
+                    candidate_count=top_n,
+                    latency_ms=(time.perf_counter() - started) * 1000,
+                ),
+            )
+        except (EmbeddingUnavailable, ValueError) as exc:
             if not self.policy.rerank_fail_open:
                 raise
             return hits, (
@@ -1539,7 +1563,20 @@ class RetrievalService:
                     latency_ms=(time.perf_counter() - started) * 1000,
                 ),
             )
-        except (EmbeddingUnavailable, sqlite3.DatabaseError) as exc:
+        except sqlite3.DatabaseError as exc:
+            if _is_integrity_database_error(exc):
+                raise RetrievalIntegrityError(str(exc)) from exc
+            message = f"{type(exc).__name__}: {exc}"
+            return (), (
+                RouteDiagnostic(
+                    route=route,
+                    status="unavailable",
+                    message=message,
+                    error_class=type(exc).__name__,
+                    latency_ms=(time.perf_counter() - started) * 1000,
+                ),
+            )
+        except EmbeddingUnavailable as exc:
             message = f"{type(exc).__name__}: {exc}"
             return (), (
                 RouteDiagnostic(
@@ -1563,10 +1600,25 @@ class RetrievalService:
         rows: tuple[SearchHit, ...],
         request: SearchRequest,
         diagnostics: tuple[RouteDiagnostic, ...],
-    ) -> tuple[tuple[SearchHit, ...], int | None]:
+    ) -> tuple[
+        tuple[SearchHit, ...],
+        int | None,
+        tuple[RouteDiagnostic, ...],
+    ]:
         hits, next_cursor = _page(rows, request)
         if next_cursor is None:
-            return hits, None
+            return hits, None, diagnostics
+        estimated_bytes = _snapshot_bytes(rows, diagnostics)
+        if estimated_bytes > self.cursor_snapshot_bytes_limit:
+            return hits, None, (
+                *diagnostics,
+                RouteDiagnostic(
+                    route="cursor",
+                    status="unavailable",
+                    message="pagination snapshot exceeds byte budget",
+                    error_class="SnapshotBudgetExceeded",
+                ),
+            )
         now = time.monotonic()
         with self._cursor_lock:
             expired = [
@@ -1575,13 +1627,26 @@ class RetrievalService:
                 if snapshot.expires_at <= now
             ]
             for token in expired:
-                self._cursor_snapshots.pop(token, None)
+                snapshot = self._cursor_snapshots.pop(token)
+                self._cursor_snapshot_bytes -= snapshot.estimated_bytes
             while len(self._cursor_snapshots) >= self.cursor_snapshot_limit:
                 oldest = min(
                     self._cursor_snapshots,
                     key=lambda token: self._cursor_snapshots[token].expires_at,
                 )
-                self._cursor_snapshots.pop(oldest, None)
+                snapshot = self._cursor_snapshots.pop(oldest)
+                self._cursor_snapshot_bytes -= snapshot.estimated_bytes
+            while (
+                self._cursor_snapshot_bytes + estimated_bytes
+                > self.cursor_snapshot_bytes_limit
+                and self._cursor_snapshots
+            ):
+                oldest = min(
+                    self._cursor_snapshots,
+                    key=lambda token: self._cursor_snapshots[token].expires_at,
+                )
+                snapshot = self._cursor_snapshots.pop(oldest)
+                self._cursor_snapshot_bytes -= snapshot.estimated_bytes
             self._cursor_tokens += 1
             token = self._cursor_tokens
             self._cursor_snapshots[token] = _SearchSnapshot(
@@ -1590,8 +1655,10 @@ class RetrievalService:
                 rows=rows,
                 diagnostics=diagnostics,
                 expires_at=now + self.cursor_snapshot_ttl_seconds,
+                estimated_bytes=estimated_bytes,
             )
-        return hits, _encode_snapshot_cursor(token, next_cursor)
+            self._cursor_snapshot_bytes += estimated_bytes
+        return hits, _encode_snapshot_cursor(token, next_cursor), diagnostics
 
     def _rerank_candidate(self, hit: SearchHit) -> RerankCandidate:
         text = ""
@@ -2406,6 +2473,42 @@ def _request_signature(request: SearchRequest) -> tuple[object, ...]:
         request.parent_source_ids,
         request.after,
         request.before,
+    )
+
+
+def _snapshot_bytes(
+    rows: tuple[SearchHit, ...],
+    diagnostics: tuple[RouteDiagnostic, ...],
+) -> int:
+    row_bytes = sum(
+        512
+        + len(hit.source_id) * 2
+        + len(hit.excerpt) * 2
+        + len(hit.content_hash)
+        + len(hit.related_to or "")
+        + len(hit.relation_kind or "")
+        for hit in rows
+    )
+    diagnostic_bytes = sum(
+        128 + len(item.route) + len(item.message) * 2
+        for item in diagnostics
+    )
+    return row_bytes + diagnostic_bytes
+
+
+def _is_integrity_database_error(exc: sqlite3.DatabaseError) -> bool:
+    if isinstance(exc, sqlite3.IntegrityError):
+        return True
+    message = str(exc).lower()
+    return any(
+        marker in message
+        for marker in (
+            "malformed",
+            "not a database",
+            "no such table",
+            "no such column",
+            "schema is corrupt",
+        )
     )
 
 

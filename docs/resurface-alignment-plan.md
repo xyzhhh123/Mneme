@@ -159,11 +159,13 @@ def scores
 
 当前验证基线：
 
-- full suite：`229 passed, 1 skipped`；
+- full suite：`241 passed, 1 skipped`；
 - maintenance scripts：`mneme-missing-vectors`、`mneme-backfill-vectors`、
   `mneme-retrieval-status`；
 - snapshot cursor 保持整数 API，stale cursor 使用
   `SearchResults.cursor_status="stale"`。
+- 审计补强：真实 schema corruption 映射、domain document caches、epoch bump、
+  process-wide space registry、CLI reconcile、完整 gate 指标和 snapshot bytes budget。
 
 ### 阶段 0：冻结基线和错误契约
 

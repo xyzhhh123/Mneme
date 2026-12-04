@@ -79,6 +79,7 @@ def make_service(
     clock=None,
     cursor_snapshot_ttl_seconds: float = 300.0,
     cursor_snapshot_limit: int = 128,
+    cursor_snapshot_bytes_limit: int = 8 * 1024 * 1024,
 ) -> tuple[MemoryStore, MemoryIndex, EvidenceIndex, RetrievalService]:
     store = MemoryStore(
         ScopeWorkspace(home / "project"),
@@ -109,6 +110,7 @@ def make_service(
         reranker=reranker,
         cursor_snapshot_ttl_seconds=cursor_snapshot_ttl_seconds,
         cursor_snapshot_limit=cursor_snapshot_limit,
+        cursor_snapshot_bytes_limit=cursor_snapshot_bytes_limit,
     )
     return store, index, evidence, service
 
@@ -447,6 +449,34 @@ def test_retrieval_integrity_error_is_not_swallowed(
         raise RetrievalIntegrityError("invalid relation schema")
 
     monkeypatch.setattr(index, "graph_relations", corrupt_graph)
+
+    with pytest.raises(RetrievalIntegrityError):
+        service.search(search("needle"))
+
+
+def test_real_schema_corruption_maps_to_integrity_error(
+    tmp_path: Path,
+) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("memory_fts", "memory_graph"),
+            graph_enabled=True,
+        ),
+    )
+    store.create_note(
+        "notes/a.md",
+        "# A\n\nneedle value",
+        note_id="a",
+        now=NOW,
+    )
+    index.rebuild(store)
+    connection = sqlite3.connect(store.workspace.db_path)
+    try:
+        connection.execute("DROP TABLE note_links")
+        connection.commit()
+    finally:
+        connection.close()
 
     with pytest.raises(RetrievalIntegrityError):
         service.search(search("needle"))
@@ -1175,6 +1205,59 @@ def test_snapshot_cursor_rejects_stale_or_mismatched_requests(
         search("shared", limit=2, cursor=first.next_cursor or 0)
     )
     assert expired.cursor_status == "stale"
+
+
+def test_snapshot_byte_budget_refuses_oversized_snapshot(
+    tmp_path: Path,
+) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        cursor_snapshot_bytes_limit=1,
+    )
+    for number in range(3):
+        store.create_note(
+            f"notes/{number}.md",
+            f"# {number}\n\nshared value",
+            note_id=str(number),
+            now=NOW,
+        )
+    index.rebuild(store)
+
+    first = service.search(search("shared", limit=1))
+
+    assert first.next_cursor is None
+    assert service._cursor_snapshots == {}
+    assert any(
+        item.route == "cursor"
+        and item.error_class == "SnapshotBudgetExceeded"
+        for item in first.route_diagnostics
+    )
+
+
+def test_snapshot_count_limit_evicts_oldest_idle_snapshot(
+    tmp_path: Path,
+) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        cursor_snapshot_limit=1,
+    )
+    for number in range(5):
+        store.create_note(
+            f"notes/{number}.md",
+            f"# {number}\n\nshared value",
+            note_id=str(number),
+            now=NOW,
+        )
+    index.rebuild(store)
+
+    first = service.search(search("shared", limit=1))
+    service.search(search("shared", limit=1))
+    evicted = service.search(
+        search("shared", limit=1, cursor=first.next_cursor or 0)
+    )
+
+    assert first.next_cursor is not None
+    assert evicted.cursor_status == "stale"
 
 
 def test_link_relation_generation_rejects_stale_rows(tmp_path: Path) -> None:

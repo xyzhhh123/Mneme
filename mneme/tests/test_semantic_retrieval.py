@@ -90,6 +90,8 @@ def make_service(
     batch_size: int = 32,
     max_concurrency: int = 4,
     max_vector_bytes: int = 64 * 1024 * 1024,
+    kept_index_enabled: bool = True,
+    process_vector_budget_bytes: int = 256 * 1024 * 1024,
 ):
     store = MemoryStore(
         ScopeWorkspace(home / "project"),
@@ -109,6 +111,8 @@ def make_service(
         max_concurrency=max_concurrency,
         max_vector_bytes=max_vector_bytes,
         prebuild_on_write=False,
+        kept_index_enabled=kept_index_enabled,
+        process_vector_budget_bytes=process_vector_budget_bytes,
     )
     service = RetrievalService(
         store,
@@ -186,6 +190,102 @@ def test_evidence_rebuild_invalidates_semantic_document_view(
     assert semantic.generation_snapshot().evidence > before
 
 
+def test_semantic_document_cache_refreshes_only_changed_domain(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    store, index, evidence, semantic, service = make_service(tmp_path)
+    store.create_note(
+        "notes/one.md",
+        "# One\n\nhidden memory",
+        note_id="one",
+        now=NOW,
+    )
+    store.append_evidence(
+        "session-one",
+        "hidden evidence",
+        now=NOW,
+    )
+    index.rebuild(store)
+    evidence.rebuild()
+    service.search(request("meaning"))
+    memory_reads = 0
+    evidence_reads = 0
+    original_memory = semantic._read_memory_documents
+    original_evidence = semantic._read_evidence_documents
+
+    def read_memory():
+        nonlocal memory_reads
+        memory_reads += 1
+        return original_memory()
+
+    def read_evidence():
+        nonlocal evidence_reads
+        evidence_reads += 1
+        return original_evidence()
+
+    monkeypatch.setattr(semantic, "_read_memory_documents", read_memory)
+    monkeypatch.setattr(semantic, "_read_evidence_documents", read_evidence)
+    store.update_note(
+        "one",
+        "# One\n\nhidden memory updated",
+        expected_revision=1,
+        now=NOW + timedelta(minutes=1),
+    )
+    index.rebuild(store)
+
+    semantic._ensure_documents()
+
+    assert memory_reads == 1
+    assert evidence_reads == 0
+
+
+def test_semantic_epoch_bump_invalidates_both_domains(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    store, index, evidence, semantic, service = make_service(tmp_path)
+    store.create_note(
+        "notes/one.md",
+        "# One\n\nhidden memory",
+        note_id="one",
+        now=NOW,
+    )
+    store.append_evidence(
+        "session-one",
+        "hidden evidence",
+        now=NOW,
+    )
+    index.rebuild(store)
+    evidence.rebuild()
+    service.search(request("meaning"))
+    memory_reads = 0
+    evidence_reads = 0
+    original_memory = semantic._read_memory_documents
+    original_evidence = semantic._read_evidence_documents
+
+    def read_memory():
+        nonlocal memory_reads
+        memory_reads += 1
+        return original_memory()
+
+    def read_evidence():
+        nonlocal evidence_reads
+        evidence_reads += 1
+        return original_evidence()
+
+    monkeypatch.setattr(semantic, "_read_memory_documents", read_memory)
+    monkeypatch.setattr(semantic, "_read_evidence_documents", read_evidence)
+    before = semantic.generation_snapshot().epoch
+
+    after = semantic.bump_epoch()
+    semantic._ensure_documents()
+
+    assert after > before
+    assert memory_reads == 1
+    assert evidence_reads == 1
+
+
 def test_semantic_document_space_is_reused(tmp_path: Path) -> None:
     store, index, _, semantic, service = make_service(tmp_path)
     store.create_note(
@@ -207,6 +307,103 @@ def test_semantic_document_space_is_reused(tmp_path: Path) -> None:
 
     assert semantic.space_status()["builds"] == first_builds
     assert semantic.space_status()["cached"] is True
+
+
+def test_disabling_kept_semantic_index_uses_legacy_path(
+    tmp_path: Path,
+) -> None:
+    store, index, _, semantic, service = make_service(
+        tmp_path,
+        kept_index_enabled=False,
+    )
+    store.create_note(
+        "notes/one.md",
+        "# One\n\nhidden concept",
+        note_id="one",
+        now=NOW,
+    )
+    index.rebuild(store)
+
+    assert [hit.note_id for hit in service.search(request("meaning")).hits] == [
+        "one"
+    ]
+    assert semantic.space_status()["builds"] == 0
+    assert semantic.space_status()["cached"] is False
+
+
+def test_process_space_registry_reuses_same_scope_snapshot(
+    tmp_path: Path,
+) -> None:
+    store, index, evidence, first_semantic, first_service = make_service(
+        tmp_path
+    )
+    store.create_note(
+        "notes/one.md",
+        "# One\n\nhidden concept",
+        note_id="one",
+        now=NOW,
+    )
+    index.rebuild(store)
+    first_semantic.prebuild_documents(deadline=time.monotonic() + 5)
+    first_service.search(request("meaning"))
+
+    second_semantic = SemanticIndex(
+        workspace=store.workspace,
+        store=store,
+        memory_index=index,
+        evidence_index=evidence,
+        provider=FakeEmbedder(),
+        prebuild_on_write=False,
+    )
+    second_service = RetrievalService(
+        store,
+        index,
+        evidence,
+        semantic_index=second_semantic,
+    )
+    second_service.search(request("meaning"))
+
+    assert second_semantic.space_status()["builds"] == 0
+    assert second_semantic.space_registry.status()["spaces"] >= 1
+
+
+def test_process_space_budget_evicts_idle_scope_space(
+    tmp_path: Path,
+) -> None:
+    first_store, first_index, _, first_semantic, first_service = make_service(
+        tmp_path / "first",
+        max_vector_bytes=1024 * 1024,
+    )
+    first_store.create_note(
+        "notes/one.md",
+        "# One\n\nhidden concept",
+        note_id="one",
+        now=NOW,
+    )
+    first_index.rebuild(first_store)
+    first_semantic.prebuild_documents(deadline=time.monotonic() + 5)
+    first_service.search(request("meaning"))
+    space_bytes = int(first_semantic.space_status()["bytes"])
+
+    second_store, second_index, _, second_semantic, second_service = make_service(
+        tmp_path / "second",
+        max_vector_bytes=1024 * 1024,
+        process_vector_budget_bytes=space_bytes,
+    )
+    second_store.create_note(
+        "notes/two.md",
+        "# Two\n\nhidden concept",
+        note_id="two",
+        now=NOW,
+    )
+    second_index.rebuild(second_store)
+    second_semantic.prebuild_documents(deadline=time.monotonic() + 5)
+    second_service.search(request("meaning"))
+
+    status = second_semantic.space_registry.status()
+    assert status["spaces"] == 1
+    assert status["evictions"] > 0
+    assert status["bytes"] <= space_bytes
 
 
 def test_leased_semantic_space_survives_replacement(tmp_path: Path) -> None:

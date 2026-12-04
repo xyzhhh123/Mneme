@@ -61,6 +61,7 @@ from .index import (
     SemanticPrebuildCoordinator,
     SemanticSearchStats,
     PrebuildStatus,
+    SemanticBackfillResult,
 )
 from .retrieval import (
     CandidateReranker,
@@ -129,6 +130,7 @@ __all__ = [
     "SemanticPrebuildCoordinator",
     "SemanticSearchStats",
     "PrebuildStatus",
+    "SemanticBackfillResult",
     "MemoryCitation",
     "MemoryRecord",
     "MemoryPriority",
