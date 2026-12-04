@@ -13,10 +13,12 @@ from mneme import (
     RetrievalPolicy,
     RetrievalService,
     RelationContribution,
+    RetrievalIntegrityError,
     ScopeWorkspace,
     SearchDomain,
     SearchRequest,
     SemanticIndex,
+    SemanticBusy,
 )
 from mneme.ai.embeddings import EmbeddingUnavailable
 from mneme.retrieval.rerank import RerankOutcome
@@ -374,6 +376,72 @@ def test_semantic_route_failure_fails_open(
         if item.route == "semantic_memory"
     )
     assert diagnostic.status == "unavailable"
+
+
+def test_semantic_busy_is_retryable_and_fails_open(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("memory_fts", "semantic_memory"),
+        ),
+    )
+    store.create_note(
+        "notes/a.md",
+        "# A\n\nneedle value",
+        note_id="a",
+        now=NOW,
+    )
+    index.rebuild(store)
+
+    def busy_semantic(*args, **kwargs):
+        del args, kwargs
+        raise SemanticBusy("all semantic slots are busy")
+
+    monkeypatch.setattr(service, "_semantic_hits", busy_semantic)
+
+    results = service.search(search("needle"))
+
+    assert [hit.note_id for hit in results.hits] == ["a"]
+    diagnostic = next(
+        item
+        for item in results.route_diagnostics
+        if item.route == "semantic_memory"
+    )
+    assert diagnostic.status == "busy"
+    assert diagnostic.retryable
+    assert diagnostic.error_class == "SemanticBusy"
+
+
+def test_retrieval_integrity_error_is_not_swallowed(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("memory_fts", "memory_graph"),
+            graph_enabled=True,
+        ),
+    )
+    store.create_note(
+        "notes/a.md",
+        "# A\n\nneedle value",
+        note_id="a",
+        now=NOW,
+    )
+    index.rebuild(store)
+
+    def corrupt_graph(*args, **kwargs):
+        del args, kwargs
+        raise RetrievalIntegrityError("invalid relation schema")
+
+    monkeypatch.setattr(index, "graph_relations", corrupt_graph)
+
+    with pytest.raises(RetrievalIntegrityError):
+        service.search(search("needle"))
 
 
 def test_rerank_policy_validation() -> None:

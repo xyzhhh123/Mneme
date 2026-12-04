@@ -8,6 +8,7 @@ from .rerank import (
     RerankOutcome,
     SemanticCandidateReranker,
 )
+from ..retrieval_errors import RetrievalIntegrityError, SemanticBusy
 from .types import (
     ReadResult,
     RelationContribution,
@@ -22,6 +23,7 @@ from .types import (
 __all__ = [
     "ReadResult",
     "RelationContribution",
+    "RetrievalIntegrityError",
     "CandidateReranker",
     "RerankCandidate",
     "RerankOutcome",
@@ -31,6 +33,7 @@ __all__ = [
     "RouteContribution",
     "RetrievalService",
     "SemanticCandidateReranker",
+    "SemanticBusy",
     "SearchDomain",
     "SearchHit",
     "SearchRequest",

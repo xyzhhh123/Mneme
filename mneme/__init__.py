@@ -55,6 +55,7 @@ from .index import (
     MemoryRelation,
     SemanticCandidate,
     SemanticDocument,
+    SemanticGenerationSnapshot,
     SemanticIndex,
     SemanticPrebuildCoordinator,
     SemanticSearchStats,
@@ -77,6 +78,7 @@ from .retrieval import (
     SearchRequest,
     SearchResults,
 )
+from .retrieval_errors import RetrievalIntegrityError, SemanticBusy
 from .storage import EvidenceLog, MemoryStore, ScopeWorkspace, scope_directory
 from .usage import (
     MemoryCitation,
@@ -120,6 +122,7 @@ __all__ = [
     "MemoryRelation",
     "SemanticCandidate",
     "SemanticDocument",
+    "SemanticGenerationSnapshot",
     "SemanticIndex",
     "SemanticPrebuildCoordinator",
     "SemanticSearchStats",
@@ -145,6 +148,7 @@ __all__ = [
     "RelationContribution",
     "RerankCandidate",
     "RerankOutcome",
+    "RetrievalIntegrityError",
     "RetrievalPolicy",
     "RouteBudget",
     "RetrievalService",
@@ -156,6 +160,7 @@ __all__ = [
     "SearchHit",
     "SearchRequest",
     "SearchResults",
+    "SemanticBusy",
     "SessionObservation",
     "ScopeGeneration",
     "ScopeWorkspace",

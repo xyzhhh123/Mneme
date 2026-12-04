@@ -151,6 +151,33 @@ def test_semantic_route_recalls_a_document_missing_from_fts(tmp_path: Path) -> N
     assert provider.calls == 2
 
 
+def test_evidence_rebuild_invalidates_semantic_document_view(
+    tmp_path: Path,
+) -> None:
+    store, index, evidence_index, semantic, service = make_service(tmp_path)
+    store.create_note(
+        "notes/warm.md",
+        "# Warm\n\nhidden memory concept",
+        note_id="warm",
+        now=NOW,
+    )
+    index.rebuild(store)
+    service.search(request("meaning"))
+    before = evidence_index.evidence_generation()
+
+    store.append_evidence(
+        "session-one",
+        "hidden evidence needle",
+        now=NOW,
+    )
+    evidence_index.rebuild()
+
+    assert evidence_index.evidence_generation() > before
+    results = service.search(request("needle", SearchDomain.EVIDENCE))
+    assert [hit.session_id for hit in results.hits] == ["session-one"]
+    assert semantic.generation_snapshot().evidence > before
+
+
 def test_semantic_route_excludes_expired_memory(tmp_path: Path) -> None:
     current = [NOW]
     provider = FakeEmbedder()

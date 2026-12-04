@@ -18,6 +18,11 @@ from .accessibility import AccessibilityElement, parse_accessibility_elements
 _CJK = re.compile(r"[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]")
 
 _SCHEMA = """
+CREATE TABLE IF NOT EXISTS index_generations (
+    key TEXT PRIMARY KEY,
+    generation INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS evidence_documents (
     source_id TEXT PRIMARY KEY,
     session_id TEXT NOT NULL,
@@ -173,6 +178,7 @@ class EvidenceIndex:
                     self._insert_document(connection, document)
                 for element in elements:
                     self._insert_element(connection, element)
+                self._bump_evidence_generation(connection)
                 connection.commit()
             except Exception:
                 if connection.in_transaction:
@@ -230,6 +236,7 @@ class EvidenceIndex:
                     self._insert_document(connection, document)
                 for element in elements:
                     self._insert_element(connection, element)
+                self._bump_evidence_generation(connection)
                 connection.commit()
             except Exception:
                 if connection.in_transaction:
@@ -323,6 +330,34 @@ class EvidenceIndex:
             return _document_from_row(row) if row is not None else None
         finally:
             connection.close()
+
+    def evidence_generation(self) -> int:
+        connection = self._connect()
+        try:
+            return self._evidence_generation(connection)
+        finally:
+            connection.close()
+
+    @staticmethod
+    def _evidence_generation(connection: sqlite3.Connection) -> int:
+        row = connection.execute(
+            "SELECT generation FROM index_generations "
+            "WHERE key = 'semantic:documents:evidence'"
+        ).fetchone()
+        return int(row["generation"]) if row is not None else 0
+
+    @classmethod
+    def _bump_evidence_generation(
+        cls,
+        connection: sqlite3.Connection,
+    ) -> None:
+        generation = cls._evidence_generation(connection) + 1
+        connection.execute(
+            "INSERT INTO index_generations (key, generation) "
+            "VALUES ('semantic:documents:evidence', ?) "
+            "ON CONFLICT(key) DO UPDATE SET generation = excluded.generation",
+            (generation,),
+        )
 
     def _read_file(self, path: Path) -> tuple[EvidenceDocument, ...]:
         session_id = path.stem

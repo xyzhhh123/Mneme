@@ -31,6 +31,7 @@ from ..index import (
 from ..storage import EvidenceLog, MemoryStore
 from ..storage.hashing import sha256_text
 from ..storage.locking import exclusive_lock
+from ..retrieval_errors import RetrievalIntegrityError, SemanticBusy
 from .query import build_fts_query, make_excerpt, query_terms
 from .policy import RetrievalPolicy
 from .rerank import (
@@ -1379,7 +1380,21 @@ class RetrievalService:
                     else 0.0
                 ),
             )
-        except Exception as exc:
+        except RetrievalIntegrityError:
+            raise
+        except SemanticBusy as exc:
+            return hits, (
+                RouteDiagnostic(
+                    route="rerank",
+                    status="busy",
+                    message=str(exc),
+                    retryable=True,
+                    error_class=type(exc).__name__,
+                    candidate_count=top_n,
+                    latency_ms=(time.perf_counter() - started) * 1000,
+                ),
+            )
+        except (EmbeddingUnavailable, ValueError, sqlite3.DatabaseError) as exc:
             if not self.policy.rerank_fail_open:
                 raise
             return hits, (
@@ -1394,6 +1409,7 @@ class RetrievalService:
                         else "unavailable"
                     ),
                     message=str(exc),
+                    error_class=type(exc).__name__,
                     candidate_count=top_n,
                     latency_ms=(time.perf_counter() - started) * 1000,
                 ),
@@ -1423,7 +1439,20 @@ class RetrievalService:
         started = time.perf_counter()
         try:
             return operation()
-        except Exception as exc:
+        except RetrievalIntegrityError:
+            raise
+        except SemanticBusy as exc:
+            return (), (
+                RouteDiagnostic(
+                    route=route,
+                    status="busy",
+                    message=str(exc),
+                    retryable=True,
+                    error_class=type(exc).__name__,
+                    latency_ms=(time.perf_counter() - started) * 1000,
+                ),
+            )
+        except (EmbeddingUnavailable, sqlite3.DatabaseError) as exc:
             message = f"{type(exc).__name__}: {exc}"
             return (), (
                 RouteDiagnostic(
@@ -1437,6 +1466,7 @@ class RetrievalService:
                         else "unavailable"
                     ),
                     message=message,
+                    error_class=type(exc).__name__,
                     latency_ms=(time.perf_counter() - started) * 1000,
                 ),
             )

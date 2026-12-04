@@ -17,8 +17,11 @@ from ..ai.embeddings import EmbeddingProvider, EmbeddingUnavailable
 from ..domain import InvalidRecordError, MemoryState
 from ..storage.hashing import sha256_text
 from ..storage.locking import exclusive_lock
+from ..retrieval_errors import SemanticBusy
 from .builder import MemoryIndex
 from .evidence import EvidenceIndex
+
+_SEMANTIC_SCHEMA_VERSION = 1
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS semantic_vectors (
@@ -98,6 +101,14 @@ class SemanticSearchStats:
     backfill_attempted: int = 0
     backfill_succeeded: int = 0
     backfill_deferred: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class SemanticGenerationSnapshot:
+    memory: int
+    evidence: int
+    epoch: int
+    schema_version: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,7 +224,7 @@ class SemanticIndex:
         self.max_concurrency = max(1, max_concurrency)
         self._gate = threading.BoundedSemaphore(self.max_concurrency)
         self._documents: tuple[SemanticDocument, ...] = ()
-        self._documents_generation: int | None = None
+        self._documents_generation: SemanticGenerationSnapshot | None = None
         self._lock = threading.Lock()
         self._flights: dict[str, threading.Event] = {}
         self._flight_errors: dict[str, BaseException] = {}
@@ -573,7 +584,7 @@ class SemanticIndex:
         )
 
     def _ensure_documents(self) -> tuple[SemanticDocument, ...]:
-        generation = self.store.generation().generation
+        generation = self.generation_snapshot()
         with self._lock:
             if (
                 self._documents_generation == generation
@@ -585,6 +596,30 @@ class SemanticIndex:
             self._documents = tuple(documents)
             self._documents_generation = generation
         return self._documents
+
+    def generation_snapshot(self) -> SemanticGenerationSnapshot:
+        return SemanticGenerationSnapshot(
+            memory=self.store.generation().generation,
+            evidence=self.evidence_index.evidence_generation(),
+            epoch=self._read_generation("semantic:epoch"),
+            schema_version=_SEMANTIC_SCHEMA_VERSION,
+        )
+
+    def vector_generation(self, representation: str) -> int:
+        return self._read_generation(
+            f"vectors:{self._identity_for(representation)}"
+        )
+
+    def _read_generation(self, key: str) -> int:
+        connection = self._connect()
+        try:
+            row = connection.execute(
+                "SELECT generation FROM semantic_generations WHERE key = ?",
+                (key,),
+            ).fetchone()
+            return int(row["generation"]) if row is not None else 0
+        finally:
+            connection.close()
 
     def _read_documents(self) -> list[SemanticDocument]:
         documents: list[SemanticDocument] = []
@@ -765,7 +800,7 @@ class SemanticIndex:
                 raise EmbeddingUnavailable("semantic embed deadline exceeded")
             acquired = self._gate.acquire(timeout=max(0.001, remaining))
             if not acquired:
-                raise EmbeddingUnavailable(
+                raise SemanticBusy(
                     "semantic embed concurrency gate timed out"
                 )
             try:

@@ -52,8 +52,10 @@ class RouteDiagnostic:
     """Operational outcome for one optional retrieval route."""
 
     route: str
-    status: Literal["ok", "empty", "unavailable", "timeout"]
+    status: Literal["ok", "empty", "unavailable", "timeout", "busy"]
     message: str = ""
+    retryable: bool = False
+    error_class: str = ""
     candidate_count: int = 0
     latency_ms: float | None = None
     query_embedding_ms: float | None = None
