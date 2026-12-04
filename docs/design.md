@@ -1265,12 +1265,16 @@ semantic retrieval 的索引与失效边界进一步明确：
 - process-wide space registry 提供全局 hard budget、per-scope soft budget、
   idle LRU 淘汰和 leased-space 保护；retired 但仍被 reader 持有的 space
   继续计入 bytes budget，直到 lease 归零；
+- registry 同时报告当前 active leases 和累计 leases；
 - search、space build 和 vector embedding 都有独立有界并发槽位；
 - bus 作为可重试 route diagnostic，unavailable/timeout 继续 fail-open，
   integrity failure 则上抛；
 - `SearchRequest.cursor` 保持整数 API，内部编码 snapshot token + offset；
-- snapshot 有 TTL、数量上限和 bytes budget，过期或签名不匹配时返回
+- snapshot 有 TTL、数量上限和完整对象图 bytes 估算，结果通过
+  `snapshot_bytes_estimated` 明确标记估算值；过期或签名不匹配时返回
   `cursor_status=stale`；
+- benchmark manifest 强制包含 dataset、k、provider identity、并发度、环境和
+  Mneme version；duplicate rate 按单次结果内部计算；
 - `mneme-missing-vectors`、`mneme-backfill-vectors` 和
   `mneme-retrieval-status` 提供只读事实检查、dry-run、per-record reconcile
   回填和统一成功/失败 JSON envelope。

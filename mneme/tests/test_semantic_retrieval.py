@@ -406,6 +406,46 @@ def test_process_space_budget_evicts_idle_scope_space(
     assert status["bytes"] <= space_bytes
 
 
+def test_generation_change_during_build_is_not_kept(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    store, index, _, semantic, _ = make_service(tmp_path)
+    store.create_note(
+        "notes/one.md",
+        "# One\n\nhidden concept",
+        note_id="one",
+        now=NOW,
+    )
+    index.rebuild(store)
+    original_read = semantic._read_vectors
+    changed = False
+
+    def read_and_mutate(hashes, *, identity):
+        nonlocal changed
+        result = original_read(hashes, identity=identity)
+        if not changed:
+            changed = True
+            store.create_note(
+                "notes/two.md",
+                "# Two\n\nanother concept",
+                note_id="two",
+                now=NOW + timedelta(minutes=1),
+            )
+            index.rebuild(store)
+        return result
+
+    monkeypatch.setattr(semantic, "_read_vectors", read_and_mutate)
+    space = semantic._acquire_document_space(
+        deadline=time.monotonic() + 5
+    )
+    try:
+        assert space.retired
+        assert semantic.space_registry._spaces.get(space.key) is None
+    finally:
+        semantic._release_document_space(space)
+
+
 def test_leased_semantic_space_survives_replacement(tmp_path: Path) -> None:
     store, index, _, semantic, _ = make_service(tmp_path)
     store.create_note(
@@ -446,6 +486,55 @@ def test_leased_semantic_space_survives_replacement(tmp_path: Path) -> None:
         lease.__exit__(None, None, None)
 
     assert old_space.lease_count == 0
+
+
+def test_registry_reports_active_lease_count(tmp_path: Path) -> None:
+    store, index, _, semantic, _ = make_service(tmp_path)
+    store.create_note(
+        "notes/one.md",
+        "# One\n\nhidden concept",
+        note_id="one",
+        now=NOW,
+    )
+    index.rebuild(store)
+    registry = semantic.space_registry
+    before_active = registry.status()["leases"]
+    before_total = registry.status()["leases_total"]
+
+    with semantic._lease_document_space(deadline=time.monotonic() + 5):
+        assert registry.status()["leases"] == before_active + 1
+
+    assert registry.status()["leases"] == before_active
+    assert registry.status()["leases_total"] == before_total + 1
+
+
+def test_backfill_rechecks_space_budget_after_vector_growth(
+    tmp_path: Path,
+) -> None:
+    store, index, _, semantic, service = make_service(
+        tmp_path,
+        max_vector_bytes=1024 * 1024,
+    )
+    store.create_note(
+        "notes/one.md",
+        "# One\n\nhidden concept",
+        note_id="one",
+        now=NOW,
+    )
+    index.rebuild(store)
+    initial_space = semantic._acquire_document_space(
+        deadline=time.monotonic() + 5
+    )
+    initial_bytes = initial_space.estimated_bytes
+    semantic._release_document_space(initial_space)
+    semantic.space_registry.retire(initial_space)
+    semantic.max_vector_bytes = initial_bytes + 1
+
+    results = service.search(request("meaning"))
+
+    assert [hit.note_id for hit in results.hits] == ["one"]
+    assert semantic.space_status()["cached"] is False
+    assert semantic.space_registry.status()["evictions"] > 0
 
 
 def test_semantic_heavy_gate_saturation_raises_busy(

@@ -227,19 +227,42 @@ def test_gate_reports_runtime_metrics(tmp_path: Path) -> None:
         manifest={
             "dataset": "gate-fixture",
             "k": 5,
-            "provider": "gate:2",
+            "provider_identity": "gate:2",
             "concurrency": 1,
             "environment": "test",
+            "mneme_version": "0.1.0",
         },
     )
 
     assert report.iterations == 3
     assert report.result_count == 3
     assert report.recall_at_k == 1.0
-    assert report.duplicate_rate == pytest.approx(2 / 3)
+    assert report.duplicate_rate == 0.0
     assert report.page_overlap_rate == 1.0
     assert report.result_tokens_estimated > 0
     assert report.kept_index_build_latency_ms is not None
     assert report.manifest["dataset"] == "gate-fixture"
     assert report.p95_latency_ms >= report.p50_latency_ms >= 0
     assert report.process_space_pool["spaces"] >= 1
+
+
+def test_gate_requires_complete_benchmark_manifest(tmp_path: Path) -> None:
+    store, index, service, _ = make_service(tmp_path / "project")
+    store.create_note(
+        "notes/one.md",
+        "# One\n\nhidden concept",
+        note_id="one",
+        now=NOW,
+    )
+    index.rebuild(store)
+
+    with pytest.raises(ValueError, match="manifest missing"):
+        benchmark_retrievals(
+            lambda: service.search(request("meaning")),
+            iterations=1,
+            semantic_index=service.semantic_index,
+            manifest={
+                "dataset": "gate-fixture",
+                "k": 5,
+            },
+        )

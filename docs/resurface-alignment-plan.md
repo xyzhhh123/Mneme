@@ -159,7 +159,7 @@ def scores
 
 当前验证基线：
 
-- full suite：`246 passed, 1 skipped`；
+- full suite：`250 passed, 1 skipped`；
 - maintenance scripts：`mneme-missing-vectors`、`mneme-backfill-vectors`、
   `mneme-retrieval-status`；
 - snapshot cursor 保持整数 API，stale cursor 使用
@@ -167,6 +167,8 @@ def scores
 - 审计补强：真实 schema corruption 映射、domain document caches、epoch bump、
   leased-retired 计入 process budget、CLI failure envelopes、migration/dual-read、
   benchmark manifest、legacy cursor 边界和 snapshot bytes budget。
+- snapshot bytes 是完整对象图估算，并通过 `snapshot_bytes_estimated` 显式暴露；
+  benchmark manifest 缺字段会直接失败，duplicate rate 按单次结果计算。
 
 ### 阶段 0：冻结基线和错误契约
 

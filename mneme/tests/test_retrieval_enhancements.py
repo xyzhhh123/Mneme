@@ -1178,6 +1178,8 @@ def test_snapshot_cursor_survives_writes_between_pages(tmp_path: Path) -> None:
     ]
     assert all(hit.note_id != "new" for hit in second.hits)
     assert second.cursor_status == "ok"
+    assert first.snapshot_bytes_estimated is not None
+    assert second.snapshot_bytes_estimated == first.snapshot_bytes_estimated
 
 
 def test_snapshot_cursor_rejects_stale_or_mismatched_requests(
@@ -1251,6 +1253,8 @@ def test_snapshot_byte_budget_refuses_oversized_snapshot(
     first = service.search(search("shared", limit=1))
 
     assert first.next_cursor is None
+    assert first.snapshot_bytes_estimated is not None
+    assert first.snapshot_bytes_estimated > 1
     assert service._cursor_snapshots == {}
     assert any(
         item.route == "cursor"

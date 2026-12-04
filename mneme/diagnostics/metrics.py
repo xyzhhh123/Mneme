@@ -12,6 +12,50 @@ from ..retrieval.types import SearchResults
 
 
 @dataclass(frozen=True, slots=True)
+class RetrievalBenchmarkManifest:
+    dataset: str
+    k: int
+    provider_identity: str
+    concurrency: int
+    environment: str
+    mneme_version: str
+
+    def as_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+    @classmethod
+    def from_mapping(
+        cls,
+        value: dict[str, object],
+    ) -> RetrievalBenchmarkManifest:
+        required = {
+            "dataset": str,
+            "k": int,
+            "provider_identity": str,
+            "concurrency": int,
+            "environment": str,
+            "mneme_version": str,
+        }
+        missing = [key for key in required if key not in value]
+        if missing:
+            raise ValueError(
+                "benchmark manifest missing: " + ", ".join(sorted(missing))
+            )
+        normalized: dict[str, object] = {}
+        for key, expected in required.items():
+            item = value[key]
+            if expected is int:
+                if isinstance(item, bool) or not isinstance(item, int) or item < 1:
+                    raise ValueError(f"benchmark manifest {key} must be positive")
+            elif not isinstance(item, expected) or not str(item).strip():
+                raise ValueError(
+                    f"benchmark manifest {key} must be a non-empty string"
+                )
+            normalized[key] = item
+        return cls(**normalized)
+
+
+@dataclass(frozen=True, slots=True)
 class RetrievalBenchmarkReport:
     iterations: int
     result_count: int
@@ -42,10 +86,17 @@ def benchmark_retrievals(
     semantic_index: SemanticIndex | None = None,
     expected_source_ids: tuple[tuple[str, ...], ...] = (),
     page_sequences: tuple[tuple[str, ...], ...] = (),
-    manifest: dict[str, object] | None = None,
+    manifest: RetrievalBenchmarkManifest | dict[str, object] | None = None,
 ) -> RetrievalBenchmarkReport:
     if iterations < 1:
         raise ValueError("iterations must be positive")
+    if manifest is None:
+        raise ValueError("benchmark manifest is required")
+    manifest_value = (
+        manifest
+        if isinstance(manifest, RetrievalBenchmarkManifest)
+        else RetrievalBenchmarkManifest.from_mapping(manifest)
+    )
     latencies: list[float] = []
     result_count = 0
     busy_routes = 0
@@ -54,7 +105,7 @@ def benchmark_retrievals(
     backfill_attempts = 0
     backfill_succeeded = 0
     result_tokens = 0
-    all_source_ids: list[str] = []
+    result_duplicate_rates: list[float] = []
     recall_hits = 0
     recall_expected = 0
     for iteration in range(iterations):
@@ -62,7 +113,12 @@ def benchmark_retrievals(
         results = operation()
         latencies.append((time.perf_counter() - started) * 1000)
         result_count += len(results.hits)
-        all_source_ids.extend(hit.source_id for hit in results.hits)
+        source_ids = tuple(hit.source_id for hit in results.hits)
+        result_duplicate_rates.append(
+            0.0
+            if not source_ids
+            else 1.0 - len(set(source_ids)) / len(source_ids)
+        )
         result_tokens += sum(
             max(1, len(hit.excerpt) // 4) for hit in results.hits
         )
@@ -81,9 +137,9 @@ def benchmark_retrievals(
             recall_expected += len(expected)
     ordered = sorted(latencies)
     duplicate_rate = (
-        0.0
-        if not all_source_ids
-        else 1.0 - len(set(all_source_ids)) / len(all_source_ids)
+        sum(result_duplicate_rates) / len(result_duplicate_rates)
+        if result_duplicate_rates
+        else 0.0
     )
     overlaps: list[float] = []
     for left, right in zip(page_sequences, page_sequences[1:]):
@@ -119,7 +175,7 @@ def benchmark_retrievals(
             if semantic_index is not None
             else {}
         ),
-        manifest=manifest or {},
+        manifest=manifest_value.as_dict(),
     )
 
 

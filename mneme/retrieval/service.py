@@ -7,7 +7,7 @@ import re
 import sqlite3
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, is_dataclass, replace
 from datetime import datetime, timezone
 from threading import RLock
 
@@ -122,13 +122,23 @@ class RetrievalService:
                 match_mode=request.match_mode,
             )
             if request.domain is SearchDomain.MEMORY:
-                hits, next_cursor, diagnostics = self._search_memory(
+                (
+                    hits,
+                    next_cursor,
+                    diagnostics,
+                    snapshot_bytes,
+                ) = self._search_memory(
                     request,
                     match_query,
                     now,
                 )
             else:
-                hits, next_cursor, diagnostics = self._search_evidence(
+                (
+                    hits,
+                    next_cursor,
+                    diagnostics,
+                    snapshot_bytes,
+                ) = self._search_evidence(
                     request,
                     match_query,
                     now,
@@ -138,6 +148,7 @@ class RetrievalService:
                 hits=hits,
                 next_cursor=next_cursor,
                 route_diagnostics=diagnostics,
+                snapshot_bytes_estimated=snapshot_bytes,
             )
 
     def _search_snapshot(
@@ -187,6 +198,7 @@ class RetrievalService:
             hits=hits,
             next_cursor=next_cursor,
             route_diagnostics=diagnostics,
+            snapshot_bytes_estimated=snapshot.estimated_bytes,
         )
 
     def read_memory(
@@ -326,7 +338,12 @@ class RetrievalService:
         request: SearchRequest,
         match_query: str,
         now: datetime,
-    ) -> tuple[tuple[SearchHit, ...], int | None, tuple[RouteDiagnostic, ...]]:
+    ) -> tuple[
+        tuple[SearchHit, ...],
+        int | None,
+        tuple[RouteDiagnostic, ...],
+        int | None,
+    ]:
         candidate_limit = self.policy.candidate_limit(
             request.limit,
             request.cursor,
@@ -417,12 +434,17 @@ class RetrievalService:
             *graph_diagnostics,
             *rerank_diagnostics,
         )
-        hits, next_cursor, diagnostics = self._page_with_snapshot(
+        (
+            hits,
+            next_cursor,
+            diagnostics,
+            snapshot_bytes,
+        ) = self._page_with_snapshot(
             fused,
             request,
             diagnostics,
         )
-        return hits, next_cursor, diagnostics
+        return hits, next_cursor, diagnostics, snapshot_bytes
 
     def _memory_hierarchy_hits(
         self,
@@ -942,7 +964,12 @@ class RetrievalService:
         request: SearchRequest,
         match_query: str,
         now: datetime,
-    ) -> tuple[tuple[SearchHit, ...], int | None, tuple[RouteDiagnostic, ...]]:
+    ) -> tuple[
+        tuple[SearchHit, ...],
+        int | None,
+        tuple[RouteDiagnostic, ...],
+        int | None,
+    ]:
         candidate_limit = self.policy.candidate_limit(
             request.limit,
             request.cursor,
@@ -1104,12 +1131,17 @@ class RetrievalService:
             *hierarchy_diagnostics,
             *rerank_diagnostics,
         )
-        hits, next_cursor, diagnostics = self._page_with_snapshot(
+        (
+            hits,
+            next_cursor,
+            diagnostics,
+            snapshot_bytes,
+        ) = self._page_with_snapshot(
             fused,
             request,
             diagnostics,
         )
-        return hits, next_cursor, diagnostics
+        return hits, next_cursor, diagnostics, snapshot_bytes
 
     def _temporal_hits(
         self,
@@ -1604,20 +1636,26 @@ class RetrievalService:
         tuple[SearchHit, ...],
         int | None,
         tuple[RouteDiagnostic, ...],
+        int | None,
     ]:
         hits, next_cursor = _page(rows, request)
         if next_cursor is None:
-            return hits, None, diagnostics
+            return hits, None, diagnostics, None
         estimated_bytes = _snapshot_bytes(rows, diagnostics)
         if estimated_bytes > self.cursor_snapshot_bytes_limit:
-            return hits, None, (
-                *diagnostics,
-                RouteDiagnostic(
-                    route="cursor",
-                    status="unavailable",
-                    message="pagination snapshot exceeds byte budget",
-                    error_class="SnapshotBudgetExceeded",
+            return (
+                hits,
+                None,
+                (
+                    *diagnostics,
+                    RouteDiagnostic(
+                        route="cursor",
+                        status="unavailable",
+                        message="pagination snapshot exceeds byte budget",
+                        error_class="SnapshotBudgetExceeded",
+                    ),
                 ),
+                estimated_bytes,
             )
         now = time.monotonic()
         with self._cursor_lock:
@@ -1658,7 +1696,12 @@ class RetrievalService:
                 estimated_bytes=estimated_bytes,
             )
             self._cursor_snapshot_bytes += estimated_bytes
-        return hits, _encode_snapshot_cursor(token, next_cursor), diagnostics
+        return (
+            hits,
+            _encode_snapshot_cursor(token, next_cursor),
+            diagnostics,
+            estimated_bytes,
+        )
 
     def _rerank_candidate(self, hit: SearchHit) -> RerankCandidate:
         text = ""
@@ -2480,20 +2523,46 @@ def _snapshot_bytes(
     rows: tuple[SearchHit, ...],
     diagnostics: tuple[RouteDiagnostic, ...],
 ) -> int:
-    row_bytes = sum(
-        512
-        + len(hit.source_id) * 2
-        + len(hit.excerpt) * 2
-        + len(hit.content_hash)
-        + len(hit.related_to or "")
-        + len(hit.relation_kind or "")
-        for hit in rows
+    return (
+        sum(_object_bytes(hit) for hit in rows)
+        + sum(_object_bytes(item) for item in diagnostics)
+        + 128
     )
-    diagnostic_bytes = sum(
-        128 + len(item.route) + len(item.message) * 2
-        for item in diagnostics
-    )
-    return row_bytes + diagnostic_bytes
+
+
+def _object_bytes(value: object, seen: set[int] | None = None) -> int:
+    if seen is None:
+        seen = set()
+    if value is None:
+        return 8
+    if isinstance(value, bool):
+        return 28
+    if isinstance(value, (int, float)):
+        return 32
+    if isinstance(value, str):
+        return 49 + len(value.encode("utf-8"))
+    if isinstance(value, bytes):
+        return 33 + len(value)
+    object_id = id(value)
+    if object_id in seen:
+        return 0
+    seen.add(object_id)
+    if is_dataclass(value):
+        return 64 + sum(
+            _object_bytes(field.name)
+            + _object_bytes(getattr(value, field.name), seen)
+            for field in fields(value)
+        )
+    if isinstance(value, tuple | list):
+        return 56 + sum(_object_bytes(item, seen) for item in value)
+    if isinstance(value, dict):
+        return 64 + sum(
+            _object_bytes(key, seen) + _object_bytes(item, seen)
+            for key, item in value.items()
+        )
+    if isinstance(value, datetime):
+        return 64
+    return 64 + len(repr(value).encode("utf-8"))
 
 
 def _is_integrity_database_error(exc: sqlite3.DatabaseError) -> bool:

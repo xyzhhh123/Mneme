@@ -147,7 +147,8 @@ class SemanticSpaceRegistry:
         )
         self._retired_spaces: dict[int, SemanticSpaceIndex] = {}
         self.hard_budget_bytes = hard_budget_bytes
-        self._leases = 0
+        self._active_leases = 0
+        self._leases_total = 0
         self._retires = 0
         self._evictions = 0
 
@@ -178,7 +179,8 @@ class SemanticSpaceRegistry:
                 return None
             self._spaces.move_to_end(key)
             space.lease_count += 1
-            self._leases += 1
+            self._active_leases += 1
+            self._leases_total += 1
             return space
 
     def put(
@@ -198,16 +200,23 @@ class SemanticSpaceRegistry:
                 space.retired = True
                 self._evictions += 1
                 self._retired_spaces[id(space)] = space
+                if space.lease_count > 0:
+                    self._active_leases += 1
+                    self._leases_total += 1
                 self._fit_budget(keep=None)
                 return False
             self._spaces[space.key] = space
             self._spaces.move_to_end(space.key)
+            if space.lease_count > 0:
+                self._active_leases += 1
+                self._leases_total += 1
             self._fit_budget(keep=space.key)
             return self._spaces.get(space.key) is space
 
     def release(self, space: SemanticSpaceIndex) -> None:
         with self._lock:
             space.lease_count = max(0, space.lease_count - 1)
+            self._active_leases = max(0, self._active_leases - 1)
             if (
                 space.retired
                 and space.lease_count == 0
@@ -216,6 +225,10 @@ class SemanticSpaceRegistry:
                 self._spaces.pop(space.key, None)
             if space.retired and space.lease_count == 0:
                 self._retired_spaces.pop(id(space), None)
+            self._fit_budget(keep=None)
+
+    def rebalance(self) -> None:
+        with self._lock:
             self._fit_budget(keep=None)
 
     def retire(self, space: SemanticSpaceIndex) -> None:
@@ -239,7 +252,8 @@ class SemanticSpaceRegistry:
                 "retired_spaces": len(self._retired_spaces),
                 "bytes": sum(space.estimated_bytes for space in all_spaces),
                 "hard_budget_bytes": self.hard_budget_bytes,
-                "leases": self._leases,
+                "leases": self._active_leases,
+                "leases_total": self._leases_total,
                 "retires": self._retires,
                 "evictions": self._evictions,
             }
@@ -1045,12 +1059,24 @@ class SemanticIndex:
         space = getattr(self._space_local, "space", None)
         if space is None:
             return
+        over_scope_budget = False
         with self._lock:
             space.vectors.update(vectors)
             space.estimated_bytes = _space_bytes(
                 space.documents,
                 space.vectors,
             )
+            over_scope_budget = (
+                space.estimated_bytes > space.scope_budget_bytes
+            )
+        if over_scope_budget:
+            self.space_registry.retire(space)
+            with self._lock:
+                self._space_retires += 1
+                self._space_evictions += 1
+                if self._document_space is space:
+                    self._document_space = None
+        self.space_registry.rebalance()
 
     def _read_generation(self, key: str) -> int:
         connection = self._connect()
