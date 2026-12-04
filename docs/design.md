@@ -1223,7 +1223,8 @@ K2-K4 的实现补充如下：
 - memory 时间路由使用 `records.updated_at`，evidence 时间路由使用
   `evidence_documents.created_at`，两者都继续应用原有生命周期和过滤条件；
 - `memory_hierarchy` 从 `index_units.heading_path` 生成父、子、兄弟候选；
-- `memory_graph` 复用重建式 `note_links` 和显式 `superseded_by` 边；
+- `memory_graph` 复用重建式 `note_links`；`superseded_by` 由独立 relation
+  API 作为 audit-only 边暴露，不参与默认候选生成；
 - `note_links` 带 `link_graph_generation` 和 relation weight；查询只读取当前
   link generation，旧 generation 的行不能参与候选生成；
 - graph target 返回前重新应用 `path_prefix`、`after` 和 `before`，不能借关系边

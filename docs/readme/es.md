@@ -111,7 +111,7 @@ Markdown y evidence son datos duraderos auditables; los índices SQLite son deri
 | `memory_recent` | Unidades de memoria en una ventana explícita | Recuerdo por hora de actualización |
 | `evidence_recent` | Eventos de evidence en una ventana explícita | Recuerdo por hora del evento |
 | `memory_hierarchy` | Padres, hijos y hermanos de encabezados Markdown | Expansión por secciones |
-| `memory_graph` | Enlaces, backlinks y supersesión explícita | Expansión por relaciones |
+| `memory_graph` | Enlaces y backlinks | Expansión por relaciones |
 | `evidence_hierarchy` | Eventos padre y elementos atómicos | Expansión padre y hermanos de evidence |
 
 Los route budgets limitan candidatos y las clasificaciones lexical, semántica, temporal, jerárquica y de grafo se fusionan con RRF; un reranker opcional solo procesa un top-N acotado después de RRF. Los filtros excluyen registros inactivos, expirados y modificados sin verificar; un fallo opcional genera diagnóstico sin bloquear lexical. Cada `SearchHit` conserva contribuciones de ruta, puntuaciones de rerank y procedencia de relaciones.

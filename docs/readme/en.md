@@ -111,7 +111,7 @@ Markdown and evidence are durable reviewable data; SQLite indexes are rebuildabl
 | `memory_recent` | Memory units in an explicit time window | Recall by memory update time |
 | `evidence_recent` | Evidence events in an explicit time window | Recall by event time |
 | `memory_hierarchy` | Markdown heading parents, children, and siblings | Section-level expansion |
-| `memory_graph` | Links, backlinks, and explicit supersession | Relation-based expansion |
+| `memory_graph` | Links and backlinks | Relation-based expansion |
 | `evidence_hierarchy` | Parent events and atomic elements | Evidence parent and sibling expansion |
 
 Route budgets bound candidates, and lexical, semantic, temporal, hierarchy, and graph rankings are fused with RRF; an optional reranker only touches a bounded top-N after RRF. Default filters remove inactive, expired, and changed-unverified records; optional failures produce diagnostics without blocking lexical retrieval. Each `SearchHit` retains route contributions, rerank scores, and relation provenance for explainability.

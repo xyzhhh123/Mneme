@@ -111,7 +111,7 @@ Markdown und Evidence sind dauerhafte auditierbare Daten; SQLite-Indizes sind wi
 | `memory_recent` | Memory-Units in einem expliziten Zeitfenster | Recall nach Memory-Aktualisierungszeit |
 | `evidence_recent` | Evidence-Events in einem expliziten Zeitfenster | Recall nach Event-Zeit |
 | `memory_hierarchy` | Eltern, Kinder und Geschwister von Markdown-Headings | Expansion auf Abschnittsebene |
-| `memory_graph` | Links, Backlinks und explizite Supersession | Relationsbasierte Expansion |
+| `memory_graph` | Links und Backlinks | Relationsbasierte Expansion |
 | `evidence_hierarchy` | Parent-Events und atomare Elemente | Evidence-Expansion für Eltern und Geschwister |
 
 Route-Budgets begrenzen Kandidaten; lexikalische, semantische, zeitliche, hierarchische und Graph-Rankings werden per RRF fusioniert; ein optionaler Reranker verarbeitet nur ein begrenztes Top-N nach RRF. Filter entfernen inaktive, abgelaufene und geänderte-unverifizierte Datensätze; optionale Fehler erzeugen Diagnostik ohne den lexikalischen Pfad zu blockieren. Jeder `SearchHit` behält Route-Beiträge, Rerank-Scores und Relationsherkunft.

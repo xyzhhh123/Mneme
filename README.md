@@ -111,7 +111,7 @@ Markdown 与 evidence 是可审查的持久数据；SQLite 索引是可重建派
 | `memory_recent` | 显式时间窗内的 memory units | 按记忆更新时间召回 |
 | `evidence_recent` | 显式时间窗内的 evidence events | 按事件时间召回 |
 | `memory_hierarchy` | Markdown heading 父子与兄弟 | 章节层级扩展 |
-| `memory_graph` | links、backlinks 与显式替代关系 | 关系候选扩展 |
+| `memory_graph` | links 与 backlinks | 关系候选扩展 |
 | `evidence_hierarchy` | parent event 与原子 elements | evidence 父子与同级扩展 |
 
 候选集由 route budget 控制，lexical、semantic、时间、层级和图关系排名使用 RRF 融合；可选 reranker 只在 RRF 后处理有界 top-N。默认过滤 inactive、expired 和正文 hash 已变化的未验证记录；可选能力失败只产生诊断，不阻断 lexical 主链路。最终的 `SearchHit` 保留 route contribution、重排分数和关系来源，便于解释为什么返回它。

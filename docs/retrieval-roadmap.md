@@ -296,8 +296,8 @@ lexical + semantic + temporal
 ### 目标
 
 现有 neighbor expansion 只在主线命中之后补充邻近内容。层级和关系信息如果只用于后处理，
-就无法帮助候选真正进入 RRF。本阶段把 Markdown 层级、显式链接、生命周期替代关系和
-element 父子关系提升为独立候选生成信号。
+就无法帮助候选真正进入 RRF。本阶段把 Markdown 层级、显式链接和 element
+父子关系提升为独立候选生成信号。
 
 ### 新增 Route
 
@@ -306,7 +306,7 @@ element 父子关系提升为独立候选生成信号。
 | Route | 关系来源 | 主要候选 |
 | --- | --- | --- |
 | `memory_hierarchy` | Markdown heading parent / child / sibling | 与种子 memory 相邻的章节 |
-| `memory_graph` | links、backlinks、`superseded_by`、topic/wiki/playbook relations | 与种子 memory 有显式关系的记忆 |
+| `memory_graph` | links、backlinks、topic/wiki/playbook relations | 与种子 memory 有显式关系的记忆 |
 | `evidence_hierarchy` | `parent_source_id`、`element_order` | 命中 element 的父级、子级或同级 element |
 
 如果首轮实现发现 `evidence_hierarchy` 与现有 element follow-up 重复，应先保留
@@ -379,7 +379,8 @@ seed lexical / semantic hits
 必须覆盖：
 
 - Markdown heading 的父子、兄弟和边界行为。
-- links、backlinks、`superseded_by` 的方向性。
+- links、backlinks 的方向性；`superseded_by` 仅作为 audit relation 验证，
+  不参与默认候选生成。
 - relation generation 更新后旧关系失效。
 - `hierarchy_depth=1` 不产生无界递归。
 - element 父子与同级关系不跨 session 或 parent。

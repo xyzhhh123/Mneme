@@ -12,6 +12,7 @@ from mneme import (
     MemoryStore,
     RetrievalPolicy,
     RetrievalService,
+    RelationContribution,
     ScopeWorkspace,
     SearchDomain,
     SearchRequest,
@@ -340,6 +341,41 @@ def test_semantic_reranker_uses_memory_vector_cache(tmp_path: Path) -> None:
     assert diagnostic.query_embedding_ms is not None
 
 
+def test_semantic_route_failure_fails_open(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("memory_fts", "semantic_memory"),
+        ),
+    )
+    store.create_note(
+        "notes/a.md",
+        "# A\n\nneedle value",
+        note_id="a",
+        now=NOW,
+    )
+    index.rebuild(store)
+
+    def fail_semantic(*args, **kwargs):
+        del args, kwargs
+        raise sqlite3.OperationalError("broken semantic index")
+
+    monkeypatch.setattr(service, "_semantic_hits", fail_semantic)
+
+    results = service.search(search("needle"))
+
+    assert [hit.note_id for hit in results.hits] == ["a"]
+    diagnostic = next(
+        item
+        for item in results.route_diagnostics
+        if item.route == "semantic_memory"
+    )
+    assert diagnostic.status == "unavailable"
+
+
 def test_rerank_policy_validation() -> None:
     with pytest.raises(InvalidRecordError):
         RetrievalPolicy(rerank_enabled=True, rerank_top_n=0)
@@ -360,6 +396,18 @@ def test_rerank_policy_validation() -> None:
             maximum_candidates=10,
             relation_seed_limit=11,
         )
+
+
+def test_candidate_window_does_not_grow_with_cursor() -> None:
+    policy = RetrievalPolicy(
+        minimum_candidates=6,
+        candidate_multiplier=2,
+        maximum_candidates=20,
+        relation_seed_limit=6,
+    )
+
+    assert policy.candidate_limit(3, cursor=0) == 6
+    assert policy.candidate_limit(3, cursor=100) == 6
 
 
 def test_memory_recent_route_orders_explicit_window(tmp_path: Path) -> None:
@@ -754,6 +802,85 @@ def test_memory_graph_applies_path_and_time_filters(tmp_path: Path) -> None:
     assert {hit.note_id for hit in graph_hits} == {"recent"}
 
 
+def test_memory_graph_failure_fails_open(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("memory_fts", "memory_graph"),
+            graph_enabled=True,
+        ),
+    )
+    store.create_note(
+        "notes/a.md",
+        "# A\n\nneedle value",
+        note_id="a",
+        now=NOW,
+    )
+    index.rebuild(store)
+
+    def fail_graph(*args, **kwargs):
+        del args, kwargs
+        raise sqlite3.OperationalError("broken relation index")
+
+    monkeypatch.setattr(index, "graph_relations", fail_graph)
+
+    results = service.search(search("needle"))
+
+    assert [hit.note_id for hit in results.hits] == ["a"]
+    diagnostic = next(
+        item
+        for item in results.route_diagnostics
+        if item.route == "memory_graph"
+    )
+    assert diagnostic.status == "unavailable"
+    assert "broken relation index" in diagnostic.message
+
+
+def test_temporal_route_failure_fails_open(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("memory_fts", "memory_recent"),
+            temporal_enabled=True,
+        ),
+    )
+    store.create_note(
+        "notes/a.md",
+        "# A\n\nneedle value",
+        note_id="a",
+        now=NOW,
+    )
+    index.rebuild(store)
+
+    def fail_temporal(*args, **kwargs):
+        del args, kwargs
+        raise sqlite3.OperationalError("broken temporal query")
+
+    monkeypatch.setattr(service, "_search_memory_recent", fail_temporal)
+
+    results = service.search(
+        search(
+            "needle",
+            after=NOW - timedelta(minutes=1),
+            before=NOW + timedelta(minutes=1),
+        )
+    )
+
+    assert [hit.note_id for hit in results.hits] == ["a"]
+    diagnostic = next(
+        item
+        for item in results.route_diagnostics
+        if item.route == "memory_recent"
+    )
+    assert diagnostic.status == "unavailable"
+
+
 def test_duplicate_lexical_and_graph_hit_keeps_relation_provenance(
     tmp_path: Path,
 ) -> None:
@@ -863,6 +990,40 @@ def test_real_pagination_keeps_relation_seed_set_stable(tmp_path: Path) -> None:
         hit.related_to == first_page.hits[0].source_id
         for hit in graph_hits
     )
+
+
+def test_fixed_page_size_has_no_duplicates_or_gaps(tmp_path: Path) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("memory_fts",),
+            minimum_candidates=6,
+            candidate_multiplier=1,
+            maximum_candidates=6,
+            relation_seed_limit=6,
+        ),
+    )
+    for number in range(6):
+        store.create_note(
+            f"notes/{number}.md",
+            f"# {number}\n\nshared value",
+            note_id=str(number),
+            now=NOW,
+        )
+    index.rebuild(store)
+
+    collected = []
+    cursor = 0
+    while True:
+        page = service.search(search("shared", limit=2, cursor=cursor))
+        collected.extend(hit.note_id for hit in page.hits)
+        if page.next_cursor is None:
+            break
+        cursor = page.next_cursor
+
+    baseline = service.search(search("shared", limit=10, cursor=0))
+    assert collected == [hit.note_id for hit in baseline.hits]
+    assert len(collected) == len(set(collected)) == 6
 
 
 def test_link_relation_generation_rejects_stale_rows(tmp_path: Path) -> None:
@@ -1291,6 +1452,47 @@ def test_evidence_hierarchy_parent_and_siblings_stay_in_scope(
         )
 
 
+def test_evidence_hierarchy_failure_fails_open(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    store, _, evidence, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("evidence_event_fts", "evidence_hierarchy"),
+            hierarchy_enabled=True,
+        ),
+    )
+    store.append_evidence(
+        "session-one",
+        "RootWebArea 'Catalog needle'\n"
+        "State: 0\n"
+        "Accessibility tree:\n"
+        "  main '', visible\n"
+        "    button 'Ship', clickable, visible",
+        kind="benchmark_trajectory",
+        now=NOW,
+    )
+    evidence.rebuild()
+
+    def fail_elements(*args, **kwargs):
+        del args, kwargs
+        raise sqlite3.OperationalError("broken element index")
+
+    monkeypatch.setattr(evidence, "elements_for_parent", fail_elements)
+
+    results = service.search(search("needle", domain=SearchDomain.EVIDENCE))
+
+    assert len(results.hits) == 1
+    assert results.hits[0].document_type == "event"
+    diagnostic = next(
+        item
+        for item in results.route_diagnostics
+        if item.route == "evidence_hierarchy"
+    )
+    assert diagnostic.status == "unavailable"
+
+
 def test_relation_routes_are_absent_when_disabled(tmp_path: Path) -> None:
     store, index, _, service = make_service(
         tmp_path,
@@ -1321,3 +1523,14 @@ def test_relation_policy_validation() -> None:
         RetrievalPolicy(hierarchy_route_limit=0)
     with pytest.raises(InvalidRecordError):
         RetrievalPolicy(graph_route_limit=0)
+
+
+def test_relation_contribution_keeps_score_compatibility_alias() -> None:
+    relation = RelationContribution(
+        route="memory_graph",
+        related_to="seed",
+        relation_kind="link",
+        weight=0.75,
+    )
+
+    assert relation.score == 0.75

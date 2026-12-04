@@ -332,10 +332,13 @@ class RetrievalPolicy:
         return (after, before)
 
     def candidate_limit(self, request_limit: int, cursor: int = 0) -> int:
+        """Return a stable bounded window; cursor only pages within it."""
+
+        del cursor
         return min(
             self.maximum_candidates,
             max(
                 self.minimum_candidates,
-                (cursor + request_limit) * self.candidate_multiplier,
+                request_limit * self.candidate_multiplier,
             ),
         )

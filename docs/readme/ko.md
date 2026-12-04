@@ -111,7 +111,7 @@ Markdown과 evidence는 감사 가능한 영구 데이터이고 SQLite index는 
 | `memory_recent` | 명시적 시간 범위의 memory unit | memory 갱신 시각 기준 recall |
 | `evidence_recent` | 명시적 시간 범위의 evidence event | event 시각 기준 recall |
 | `memory_hierarchy` | Markdown heading 부모, 자식, 형제 | section 계층 확장 |
-| `memory_graph` | link, backlink, 명시적 supersession | 관계 기반 후보 확장 |
+| `memory_graph` | link와 backlink | 관계 기반 후보 확장 |
 | `evidence_hierarchy` | parent event와 atomic element | evidence 부모·형제 확장 |
 
 route budget이 후보 수를 제한하고 lexical, semantic, temporal, hierarchy, graph 순위를 RRF로 융합합니다. 선택적 reranker는 RRF 이후 bounded top-N만 처리합니다. inactive, expired, 변경 후 미검증 record는 제외되며 선택 기능 failure는 diagnostic만 남기고 lexical route를 막지 않습니다. 각 `SearchHit`는 설명 가능한 route contribution, rerank score, relation provenance를 유지합니다.

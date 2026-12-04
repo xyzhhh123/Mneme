@@ -268,35 +268,47 @@ class RetrievalService:
             candidate_limit,
         )
         semantic, diagnostics = (
-            self._semantic_hits(
-                request,
-                domain="memory",
-                limit=semantic_limit,
-                now=now,
+            self._guard_optional_route(
+                "semantic_memory",
+                lambda: self._semantic_hits(
+                    request,
+                    domain="memory",
+                    limit=semantic_limit,
+                    now=now,
+                ),
             )
             if self.policy.route_enabled("semantic_memory")
             else ((), ())
         )
-        recent, temporal_diagnostics = self._temporal_hits(
-            request,
-            route="memory_recent",
-            match_query=match_query,
-            now=now,
+        recent, temporal_diagnostics = self._guard_optional_route(
+            "memory_recent",
+            lambda: self._temporal_hits(
+                request,
+                route="memory_recent",
+                match_query=match_query,
+                now=now,
+            ),
         )
         base_groups = (lexical, semantic, recent)
         base_fused = self._fuse_ranked_hits(base_groups)
         relation_seed_pool = self._fuse_ranked_hits(
             self._relation_seed_groups(base_groups)
         )
-        hierarchy, hierarchy_diagnostics = self._memory_hierarchy_hits(
-            relation_seed_pool,
-            request,
-            now=now,
+        hierarchy, hierarchy_diagnostics = self._guard_optional_route(
+            "memory_hierarchy",
+            lambda: self._memory_hierarchy_hits(
+                relation_seed_pool,
+                request,
+                now=now,
+            ),
         )
-        graph, graph_diagnostics = self._memory_graph_hits(
-            relation_seed_pool,
-            request,
-            now=now,
+        graph, graph_diagnostics = self._guard_optional_route(
+            "memory_graph",
+            lambda: self._memory_graph_hits(
+                relation_seed_pool,
+                request,
+                now=now,
+            ),
         )
         fused = (
             self._fuse_ranked_hits((*base_groups, hierarchy, graph))
@@ -869,20 +881,26 @@ class RetrievalService:
             candidate_limit,
         )
         semantic, diagnostics = (
-            self._semantic_hits(
-                request,
-                domain="evidence",
-                limit=semantic_limit,
-                now=now,
+            self._guard_optional_route(
+                "semantic_evidence",
+                lambda: self._semantic_hits(
+                    request,
+                    domain="evidence",
+                    limit=semantic_limit,
+                    now=now,
+                ),
             )
             if self.policy.route_enabled("semantic_evidence")
             else ((), ())
         )
-        recent, temporal_diagnostics = self._temporal_hits(
-            request,
-            route="evidence_recent",
-            match_query=match_query,
-            now=now,
+        recent, temporal_diagnostics = self._guard_optional_route(
+            "evidence_recent",
+            lambda: self._temporal_hits(
+                request,
+                route="evidence_recent",
+                match_query=match_query,
+                now=now,
+            ),
         )
         coarse = _select_hits(
             self._fuse_ranked_hits(
@@ -937,18 +955,24 @@ class RetrievalService:
             and self.policy.semantic_element_limit > 0
             and self.policy.route_enabled("semantic_element")
         ):
-            semantic_elements, element_diagnostics = self._semantic_element_hits(
-                request,
-                parent_ids=semantic_parent_ids,
-                limit=self.policy.semantic_element_limit,
+            semantic_elements, element_diagnostics = self._guard_optional_route(
+                "semantic_element",
+                lambda: self._semantic_element_hits(
+                    request,
+                    parent_ids=semantic_parent_ids,
+                    limit=self.policy.semantic_element_limit,
+                ),
             )
-        hierarchy, hierarchy_diagnostics = self._evidence_hierarchy_hits(
-            (
-                coarse
-                + elements[: self.policy.relation_seed_limit]
-                + semantic_elements[: self.policy.relation_seed_limit]
+        hierarchy, hierarchy_diagnostics = self._guard_optional_route(
+            "evidence_hierarchy",
+            lambda: self._evidence_hierarchy_hits(
+                (
+                    coarse
+                    + elements[: self.policy.relation_seed_limit]
+                    + semantic_elements[: self.policy.relation_seed_limit]
+                ),
+                request,
             ),
-            request,
         )
         fused = self._fuse_ranked_hits(
             (
@@ -1387,6 +1411,35 @@ class RetrievalService:
                 scored_count=scored_count,
             ),
         )
+
+    def _guard_optional_route(
+        self,
+        route: str,
+        operation: Callable[
+            [],
+            tuple[tuple[SearchHit, ...], tuple[RouteDiagnostic, ...]],
+        ],
+    ) -> tuple[tuple[SearchHit, ...], tuple[RouteDiagnostic, ...]]:
+        started = time.perf_counter()
+        try:
+            return operation()
+        except Exception as exc:
+            message = f"{type(exc).__name__}: {exc}"
+            return (), (
+                RouteDiagnostic(
+                    route=route,
+                    status=(
+                        "timeout"
+                        if (
+                            "deadline" in message.lower()
+                            or "timeout" in message.lower()
+                        )
+                        else "unavailable"
+                    ),
+                    message=message,
+                    latency_ms=(time.perf_counter() - started) * 1000,
+                ),
+            )
 
     def _rerank_candidate(self, hit: SearchHit) -> RerankCandidate:
         text = ""

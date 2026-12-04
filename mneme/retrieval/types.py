@@ -40,6 +40,12 @@ class RelationContribution:
     weight: float | None = None
     lifecycle_filters: tuple[str, ...] = ()
 
+    @property
+    def score(self) -> float | None:
+        """Backward-compatible alias for the relation weight."""
+
+        return self.weight
+
 
 @dataclass(frozen=True, slots=True)
 class RouteDiagnostic:
