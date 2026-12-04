@@ -159,13 +159,14 @@ def scores
 
 当前验证基线：
 
-- full suite：`241 passed, 1 skipped`；
+- full suite：`246 passed, 1 skipped`；
 - maintenance scripts：`mneme-missing-vectors`、`mneme-backfill-vectors`、
   `mneme-retrieval-status`；
 - snapshot cursor 保持整数 API，stale cursor 使用
   `SearchResults.cursor_status="stale"`。
 - 审计补强：真实 schema corruption 映射、domain document caches、epoch bump、
-  process-wide space registry、CLI reconcile、完整 gate 指标和 snapshot bytes budget。
+  leased-retired 计入 process budget、CLI failure envelopes、migration/dual-read、
+  benchmark manifest、legacy cursor 边界和 snapshot bytes budget。
 
 ### 阶段 0：冻结基线和错误契约
 
@@ -243,7 +244,7 @@ def scores
 | Key | 语义 |
 | --- | --- |
 | `semantic:epoch` | wipe、schema reset 或全局重建 |
-| `semantic:documents:memory` | memory units 文档集合变化 |
+| `scope_generation.generation` | memory units 文档集合变化 |
 | `semantic:documents:evidence` | evidence documents/elements 文档集合变化 |
 | `semantic:vectors:<provider_identity>` | 某 provider/representation 的向量集合变化 |
 

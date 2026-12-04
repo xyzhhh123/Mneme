@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
+import json
 from pathlib import Path
+import sys
 
 from ..ai.embeddings import EmbeddingProvider, EmbeddingUnavailable
 from ..domain import MemoryScope
@@ -66,3 +68,28 @@ def build_semantic_index(
         provider=provider,
     )
     return store, evidence_index, semantic_index
+
+
+def failure_payload(exc: BaseException) -> dict[str, object]:
+    retryable = bool(getattr(exc, "retryable", False))
+    return {
+        "schema_version": 1,
+        "status": "busy" if retryable else "error",
+        "counts": {},
+        "errors": [
+            {
+                "class": type(exc).__name__,
+                "message": str(exc),
+                "retryable": retryable,
+            }
+        ],
+        "generation": {},
+    }
+
+
+def emit_failure(*, as_json: bool, exc: BaseException) -> None:
+    payload = failure_payload(exc)
+    if as_json:
+        print(json.dumps(payload, ensure_ascii=False, sort_keys=True))
+    else:
+        print(str(exc), file=sys.stderr)

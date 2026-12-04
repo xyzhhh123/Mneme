@@ -1263,7 +1263,8 @@ semantic retrieval 的索引与失效边界进一步明确：
 - `SemanticSpaceIndex` 保存带 reader lease 的 document/vector snapshot；
 - generation 变化时旧 space 标记 retire，active reader 继续使用旧 snapshot；
 - process-wide space registry 提供全局 hard budget、per-scope soft budget、
-  idle LRU 淘汰和 leased-space 保护；
+  idle LRU 淘汰和 leased-space 保护；retired 但仍被 reader 持有的 space
+  继续计入 bytes budget，直到 lease 归零；
 - search、space build 和 vector embedding 都有独立有界并发槽位；
 - bus 作为可重试 route diagnostic，unavailable/timeout 继续 fail-open，
   integrity failure 则上抛；
@@ -1272,7 +1273,7 @@ semantic retrieval 的索引与失效边界进一步明确：
   `cursor_status=stale`；
 - `mneme-missing-vectors`、`mneme-backfill-vectors` 和
   `mneme-retrieval-status` 提供只读事实检查、dry-run、per-record reconcile
-  回填和统一 JSON envelope。
+  回填和统一成功/失败 JSON envelope。
 
 Memory search 与 session/history search 必须分开：
 

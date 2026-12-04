@@ -12,6 +12,7 @@ from mneme import (
 )
 from mneme.cli import backfill_vectors, missing_vectors, retrieval_status
 from mneme.ai.embeddings import EmbeddingUnavailable
+from mneme import RetrievalIntegrityError, SemanticBusy
 
 NOW = datetime(2026, 12, 4, tzinfo=timezone.utc)
 
@@ -179,3 +180,55 @@ def test_backfill_report_reconciles_provider_failure_per_record(
     assert result.completed == 0
     assert len(result.failed) == 2
     assert result.deferred == 0
+
+
+def test_status_cli_emits_structured_busy_failure(
+    tmp_path: Path,
+    monkeypatch,
+    capsys,
+) -> None:
+    def busy(*args, **kwargs):
+        del args, kwargs
+        raise SemanticBusy("status slots busy")
+
+    monkeypatch.setattr(retrieval_status, "build_semantic_index", busy)
+
+    exit_code = retrieval_status.main(
+        [
+            str(tmp_path),
+            "--provider-identity",
+            "fake:2",
+            "--json",
+        ]
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    assert exit_code == 2
+    assert payload["status"] == "busy"
+    assert payload["errors"][0]["retryable"] is True
+
+
+def test_missing_cli_emits_structured_integrity_failure(
+    tmp_path: Path,
+    monkeypatch,
+    capsys,
+) -> None:
+    def broken(*args, **kwargs):
+        del args, kwargs
+        raise RetrievalIntegrityError("broken schema")
+
+    monkeypatch.setattr(missing_vectors, "build_semantic_index", broken)
+
+    exit_code = missing_vectors.main(
+        [
+            str(tmp_path),
+            "--provider-identity",
+            "fake:2",
+            "--json",
+        ]
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    assert exit_code == 3
+    assert payload["status"] == "error"
+    assert payload["errors"][0]["class"] == "RetrievalIntegrityError"

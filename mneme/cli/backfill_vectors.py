@@ -6,12 +6,11 @@ import argparse
 import json
 import os
 import sqlite3
-import sys
 from dataclasses import asdict
 
 from ..ai.embeddings import OpenAICompatEmbeddingProvider
 from ..retrieval_errors import RetrievalIntegrityError, SemanticBusy
-from .common import add_scope_arguments, build_semantic_index
+from .common import add_scope_arguments, build_semantic_index, emit_failure
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -59,10 +58,10 @@ def main(argv: list[str] | None = None) -> int:
                 for content_hash, reason in sorted(result.failed.items())
             ]
     except SemanticBusy as exc:
-        print(str(exc), file=sys.stderr)
+        emit_failure(as_json=args.json, exc=exc)
         return 2
     except (RetrievalIntegrityError, sqlite3.DatabaseError) as exc:
-        print(str(exc), file=sys.stderr)
+        emit_failure(as_json=args.json, exc=exc)
         return 3
 
     payload = {

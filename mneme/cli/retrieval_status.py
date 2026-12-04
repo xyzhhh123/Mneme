@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
-import sys
 
 from ..diagnostics import retrieval_status
 from ..retrieval_errors import RetrievalIntegrityError, SemanticBusy
@@ -13,6 +12,7 @@ from .common import (
     IdentityOnlyEmbeddingProvider,
     add_scope_arguments,
     build_semantic_index,
+    emit_failure,
 )
 
 
@@ -35,10 +35,10 @@ def main(argv: list[str] | None = None) -> int:
         )
         status = retrieval_status(semantic)
     except SemanticBusy as exc:
-        print(str(exc), file=sys.stderr)
+        emit_failure(as_json=args.json, exc=exc)
         return 2
     except (RetrievalIntegrityError, sqlite3.DatabaseError) as exc:
-        print(str(exc), file=sys.stderr)
+        emit_failure(as_json=args.json, exc=exc)
         return 3
 
     payload = {

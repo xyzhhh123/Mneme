@@ -514,6 +514,12 @@ def test_candidate_window_does_not_grow_with_cursor() -> None:
 
     assert policy.candidate_limit(3, cursor=0) == 6
     assert policy.candidate_limit(3, cursor=100) == 6
+    with pytest.raises(InvalidRecordError):
+        RetrievalPolicy(
+            minimum_candidates=1,
+            maximum_candidates=10_000,
+            relation_seed_limit=1,
+        )
 
 
 def test_memory_recent_route_orders_explicit_window(tmp_path: Path) -> None:
@@ -1205,6 +1211,25 @@ def test_snapshot_cursor_rejects_stale_or_mismatched_requests(
         search("shared", limit=2, cursor=first.next_cursor or 0)
     )
     assert expired.cursor_status == "stale"
+
+
+def test_legacy_cursor_below_snapshot_boundary_is_not_stale(
+    tmp_path: Path,
+) -> None:
+    store, index, _, service = make_service(tmp_path)
+    store.create_note(
+        "notes/one.md",
+        "# One\n\nshared value",
+        note_id="one",
+        now=NOW,
+    )
+    index.rebuild(store)
+
+    result = service.search(search("shared", cursor=9_999))
+
+    assert result.cursor_status == "ok"
+    assert result.next_cursor is None
+    assert result.hits == ()
 
 
 def test_snapshot_byte_budget_refuses_oversized_snapshot(

@@ -428,6 +428,7 @@ def test_leased_semantic_space_survives_replacement(tmp_path: Path) -> None:
             now=NOW,
         )
         index.rebuild(store)
+        before_bytes = semantic.space_registry.status()["bytes"]
         new_space = semantic._acquire_document_space(
             deadline=time.monotonic() + 5
         )
@@ -435,6 +436,10 @@ def test_leased_semantic_space_survives_replacement(tmp_path: Path) -> None:
             assert old_space.retired
             assert old_space.lease_count == 1
             assert new_space is not old_space
+            assert (
+                semantic.space_registry.status()["bytes"]
+                >= before_bytes + new_space.estimated_bytes
+            )
         finally:
             semantic._release_document_space(new_space)
     finally:
@@ -747,6 +752,73 @@ def test_embedding_identity_change_does_not_reuse_vectors(
     second_service.search(request("meaning"))
 
     assert second_provider.calls == 2
+
+
+def test_existing_vectors_remain_readable_across_index_instances(
+    tmp_path: Path,
+) -> None:
+    first_provider = FakeEmbedder()
+    store, index, evidence, _, first_service = make_service(
+        tmp_path,
+        provider=first_provider,
+    )
+    store.create_note(
+        "notes/one.md",
+        "# One\n\nhidden concept",
+        note_id="one",
+        now=NOW,
+    )
+    index.rebuild(store)
+    first_service.search(request("meaning"))
+    calls_after_first = first_provider.calls
+
+    second_provider = FakeEmbedder()
+    second_semantic = SemanticIndex(
+        workspace=store.workspace,
+        store=store,
+        memory_index=index,
+        evidence_index=evidence,
+        provider=second_provider,
+        prebuild_on_write=False,
+    )
+    second_service = RetrievalService(
+        store,
+        index,
+        evidence,
+        semantic_index=second_semantic,
+    )
+    results = second_service.search(request("meaning"))
+
+    assert [hit.note_id for hit in results.hits] == ["one"]
+    assert second_semantic.vector_generation("document") > 0
+    assert second_provider.calls <= calls_after_first + 1
+
+
+def test_schema_version_migration_bumps_semantic_epoch(
+    tmp_path: Path,
+) -> None:
+    store, index, evidence, semantic, _ = make_service(tmp_path)
+    before = semantic.generation_snapshot().epoch
+    connection = sqlite3.connect(store.workspace.db_path)
+    try:
+        connection.execute(
+            "UPDATE semantic_generations SET generation = 0 "
+            "WHERE key = 'semantic:schema_version'"
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    migrated = SemanticIndex(
+        workspace=store.workspace,
+        store=store,
+        memory_index=index,
+        evidence_index=evidence,
+        provider=FakeEmbedder(),
+        prebuild_on_write=False,
+    )
+
+    assert migrated.generation_snapshot().epoch > before
 
 
 def test_prebuild_coordinator_reruns_when_write_arrives_while_running() -> None:

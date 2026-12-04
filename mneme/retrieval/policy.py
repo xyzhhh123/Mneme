@@ -8,6 +8,8 @@ from datetime import datetime, timedelta
 
 from ..domain import InvalidRecordError
 
+_LEGACY_CURSOR_LIMIT = 10_000
+
 _ROUTE_NAMES = frozenset(
     {
         "memory_fts",
@@ -193,6 +195,10 @@ class RetrievalPolicy:
         ):
             raise InvalidRecordError(
                 "maximum_candidates must be at least minimum_candidates"
+            )
+        if self.maximum_candidates >= _LEGACY_CURSOR_LIMIT:
+            raise InvalidRecordError(
+                "maximum_candidates must be below the snapshot cursor boundary"
             )
         if not isinstance(self.route_budgets, tuple):
             raise InvalidRecordError("route_budgets must be a tuple")

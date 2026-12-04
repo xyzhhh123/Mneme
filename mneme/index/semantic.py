@@ -132,6 +132,7 @@ class SemanticSpaceIndex:
     estimated_bytes: int
     key: tuple[str, str]
     scope_budget_bytes: int
+    build_latency_ms: float | None = None
     lease_count: int = 0
     retired: bool = False
 
@@ -144,6 +145,7 @@ class SemanticSpaceRegistry:
         self._spaces: OrderedDict[tuple[str, str], SemanticSpaceIndex] = (
             OrderedDict()
         )
+        self._retired_spaces: dict[int, SemanticSpaceIndex] = {}
         self.hard_budget_bytes = hard_budget_bytes
         self._leases = 0
         self._retires = 0
@@ -190,9 +192,12 @@ class SemanticSpaceRegistry:
             if previous is not None and previous is not space:
                 previous.retired = True
                 self._retires += 1
+                if previous.lease_count > 0:
+                    self._retired_spaces[id(previous)] = previous
             if not cacheable or space.estimated_bytes > self.hard_budget_bytes:
                 space.retired = True
                 self._evictions += 1
+                self._retired_spaces[id(space)] = space
                 self._fit_budget(keep=None)
                 return False
             self._spaces[space.key] = space
@@ -209,20 +214,30 @@ class SemanticSpaceRegistry:
                 and self._spaces.get(space.key) is space
             ):
                 self._spaces.pop(space.key, None)
+            if space.retired and space.lease_count == 0:
+                self._retired_spaces.pop(id(space), None)
             self._fit_budget(keep=None)
 
     def retire(self, space: SemanticSpaceIndex) -> None:
         with self._lock:
             space.retired = True
             self._retires += 1
+            if self._spaces.get(space.key) is space:
+                self._spaces.pop(space.key, None)
+            if space.lease_count > 0:
+                self._retired_spaces[id(space)] = space
 
     def status(self) -> dict[str, object]:
         with self._lock:
+            all_spaces = (
+                *self._spaces.values(),
+                *self._retired_spaces.values(),
+            )
             return {
-                "spaces": len(self._spaces),
-                "bytes": sum(
-                    space.estimated_bytes for space in self._spaces.values()
-                ),
+                "spaces": len(all_spaces),
+                "active_spaces": len(self._spaces),
+                "retired_spaces": len(self._retired_spaces),
+                "bytes": sum(space.estimated_bytes for space in all_spaces),
                 "hard_budget_bytes": self.hard_budget_bytes,
                 "leases": self._leases,
                 "retires": self._retires,
@@ -230,7 +245,16 @@ class SemanticSpaceRegistry:
             }
 
     def _fit_budget(self, *, keep: tuple[str, str] | None) -> None:
-        total = sum(space.estimated_bytes for space in self._spaces.values())
+        for retired_id, retired in tuple(self._retired_spaces.items()):
+            if retired.lease_count == 0:
+                self._retired_spaces.pop(retired_id, None)
+        total = sum(
+            space.estimated_bytes
+            for space in (
+                *self._spaces.values(),
+                *self._retired_spaces.values(),
+            )
+        )
         for key, space in tuple(self._spaces.items()):
             if total <= self.hard_budget_bytes:
                 break
@@ -872,6 +896,9 @@ class SemanticIndex:
                 "vectors": len(space.vectors) if space is not None else 0,
                 "bytes": space.estimated_bytes if space is not None else 0,
                 "lease_count": space.lease_count if space is not None else 0,
+                "build_latency_ms": (
+                    space.build_latency_ms if space is not None else None
+                ),
             }
 
     @contextmanager
@@ -918,6 +945,7 @@ class SemanticIndex:
         acquired = self._build_gate.acquire(timeout=max(0.001, remaining))
         if not acquired:
             raise SemanticBusy("semantic space builder is busy")
+        build_started = _monotonic()
         try:
             snapshot = self.generation_snapshot()
             vector_generation = self.vector_generation("document")
@@ -947,6 +975,9 @@ class SemanticIndex:
                 estimated_bytes=estimated_bytes,
                 key=space_key,
                 scope_budget_bytes=self.max_vector_bytes,
+                build_latency_ms=(
+                    (_monotonic() - build_started) * 1000
+                ),
                 lease_count=1,
             )
 

@@ -2,6 +2,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
 from mneme import (
     EvidenceIndex,
     MemoryIndex,
@@ -209,14 +211,35 @@ def test_gate_reports_runtime_metrics(tmp_path: Path) -> None:
         now=NOW,
     )
     index.rebuild(store)
+    expected_source_id = service.search(request("meaning")).hits[0].source_id
 
     report = benchmark_retrievals(
         lambda: service.search(request("meaning")),
         iterations=3,
         semantic_index=service.semantic_index,
+        expected_source_ids=tuple(
+            (expected_source_id,) for _ in range(3)
+        ),
+        page_sequences=(
+            (expected_source_id,),
+            (expected_source_id,),
+        ),
+        manifest={
+            "dataset": "gate-fixture",
+            "k": 5,
+            "provider": "gate:2",
+            "concurrency": 1,
+            "environment": "test",
+        },
     )
 
     assert report.iterations == 3
     assert report.result_count == 3
+    assert report.recall_at_k == 1.0
+    assert report.duplicate_rate == pytest.approx(2 / 3)
+    assert report.page_overlap_rate == 1.0
+    assert report.result_tokens_estimated > 0
+    assert report.kept_index_build_latency_ms is not None
+    assert report.manifest["dataset"] == "gate-fixture"
     assert report.p95_latency_ms >= report.p50_latency_ms >= 0
     assert report.process_space_pool["spaces"] >= 1
