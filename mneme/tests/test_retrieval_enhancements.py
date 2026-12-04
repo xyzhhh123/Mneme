@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sqlite3
+import time
 
 import pytest
 
@@ -76,6 +77,8 @@ def make_service(
     reranker=None,
     semantic: bool = False,
     clock=None,
+    cursor_snapshot_ttl_seconds: float = 300.0,
+    cursor_snapshot_limit: int = 128,
 ) -> tuple[MemoryStore, MemoryIndex, EvidenceIndex, RetrievalService]:
     store = MemoryStore(
         ScopeWorkspace(home / "project"),
@@ -91,6 +94,7 @@ def make_service(
             memory_index=index,
             evidence_index=evidence,
             provider=ConceptEmbedder(),
+            prebuild_on_write=False,
         )
         if semantic
         else None
@@ -103,6 +107,8 @@ def make_service(
         policy=policy or RetrievalPolicy(),
         clock=clock,
         reranker=reranker,
+        cursor_snapshot_ttl_seconds=cursor_snapshot_ttl_seconds,
+        cursor_snapshot_limit=cursor_snapshot_limit,
     )
     return store, index, evidence, service
 
@@ -149,6 +155,7 @@ def test_post_rrf_reranker_can_reorder_fused_hits(tmp_path: Path) -> None:
             rerank_enabled=True,
             rerank_top_n=2,
             rerank_weight=1.0,
+            rerank_timeout_seconds=5.0,
         ),
         reranker=reranker,
     )
@@ -315,6 +322,7 @@ def test_semantic_reranker_uses_memory_vector_cache(tmp_path: Path) -> None:
             rerank_enabled=True,
             rerank_top_n=2,
             rerank_weight=1.0,
+            rerank_timeout_seconds=5.0,
         ),
         semantic=True,
     )
@@ -1092,6 +1100,81 @@ def test_fixed_page_size_has_no_duplicates_or_gaps(tmp_path: Path) -> None:
     baseline = service.search(search("shared", limit=10, cursor=0))
     assert collected == [hit.note_id for hit in baseline.hits]
     assert len(collected) == len(set(collected)) == 6
+
+
+def test_snapshot_cursor_survives_writes_between_pages(tmp_path: Path) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        policy=RetrievalPolicy(
+            enabled_routes=("memory_fts",),
+            minimum_candidates=8,
+            maximum_candidates=8,
+            relation_seed_limit=8,
+        ),
+    )
+    for number in range(4):
+        store.create_note(
+            f"notes/{number}.md",
+            f"# {number}\n\nshared value",
+            note_id=str(number),
+            now=NOW,
+        )
+    index.rebuild(store)
+    expected = service.search(search("shared", limit=8)).hits
+    first = service.search(search("shared", limit=2))
+
+    store.create_note(
+        "notes/new.md",
+        "# New\n\nshared value",
+        note_id="new",
+        now=NOW + timedelta(minutes=1),
+    )
+    index.rebuild(store)
+    second = service.search(
+        search("shared", limit=2, cursor=first.next_cursor or 0)
+    )
+
+    assert [hit.note_id for hit in first.hits] == [
+        hit.note_id for hit in expected[:2]
+    ]
+    assert [hit.note_id for hit in second.hits] == [
+        hit.note_id for hit in expected[2:4]
+    ]
+    assert all(hit.note_id != "new" for hit in second.hits)
+    assert second.cursor_status == "ok"
+
+
+def test_snapshot_cursor_rejects_stale_or_mismatched_requests(
+    tmp_path: Path,
+) -> None:
+    store, index, _, service = make_service(
+        tmp_path,
+        cursor_snapshot_ttl_seconds=0.01,
+    )
+    for number in range(4):
+        store.create_note(
+            f"notes/{number}.md",
+            f"# {number}\n\nshared value",
+            note_id=str(number),
+            now=NOW,
+        )
+    index.rebuild(store)
+
+    stale = service.search(search("shared", cursor=42 * 10_000))
+    assert stale.cursor_status == "stale"
+    assert stale.hits == ()
+
+    first = service.search(search("shared", limit=2))
+    mismatched = service.search(
+        search("different", limit=2, cursor=first.next_cursor or 0)
+    )
+    assert mismatched.cursor_status == "stale"
+
+    time.sleep(0.02)
+    expired = service.search(
+        search("shared", limit=2, cursor=first.next_cursor or 0)
+    )
+    assert expired.cursor_status == "stale"
 
 
 def test_link_relation_generation_rejects_stale_rows(tmp_path: Path) -> None:

@@ -1253,6 +1253,24 @@ K2-K4 的实现补充如下：
 - 所有候选仍执行 scope、session、active、expired、verification、
   content-hash、分页和 source identity 去重约束。
 
+### 25.3.4 Semantic Service Lifetime And Maintenance
+
+semantic retrieval 的索引与失效边界进一步明确：
+
+- document view generation 由 memory generation、evidence generation、
+  semantic epoch 和 semantic schema version 组成；
+- `EvidenceIndex` 在完整或单 session rebuild 的同一事务内递增 evidence generation；
+- `SemanticSpaceIndex` 保存带 reader lease 的 document/vector snapshot；
+- generation 变化时旧 space 标记 retire，active reader 继续使用旧 snapshot；
+- space byte budget 采用 scope-local 统计，不跨 scope 共享未经评审的 vector pool；
+- search、space build 和 vector embedding 都有独立有界并发槽位；
+- bus 作为可重试 route diagnostic，unavailable/timeout 继续 fail-open，
+  integrity failure 则上抛；
+- `SearchRequest.cursor` 保持整数 API，内部编码 snapshot token + offset；
+- snapshot 有 TTL 和数量上限，过期或签名不匹配时返回 `cursor_status=stale`；
+- `mneme-missing-vectors`、`mneme-backfill-vectors` 和
+  `mneme-retrieval-status` 提供只读事实检查、dry-run、回填和结构化状态输出。
+
 Memory search 与 session/history search 必须分开：
 
 - memory search 返回 notes 和 representations；

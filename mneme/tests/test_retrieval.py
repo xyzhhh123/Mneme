@@ -243,7 +243,7 @@ def test_search_cursor_paginates_memory_results(tmp_path: Path) -> None:
     )
 
     assert len(first.hits) == 2
-    assert first.next_cursor == 2
+    assert first.next_cursor is not None
     assert len(second.hits) == 1
     assert second.next_cursor is None
 

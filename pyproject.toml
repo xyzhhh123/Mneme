@@ -30,6 +30,11 @@ Homepage = "https://github.com/xyzhhh123/Mneme"
 Repository = "https://github.com/xyzhhh123/Mneme"
 Issues = "https://github.com/xyzhhh123/Mneme/issues"
 
+[project.scripts]
+mneme-missing-vectors = "mneme.cli.missing_vectors:main"
+mneme-backfill-vectors = "mneme.cli.backfill_vectors:main"
+mneme-retrieval-status = "mneme.cli.retrieval_status:main"
+
 [build-system]
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"

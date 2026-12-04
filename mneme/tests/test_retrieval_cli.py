@@ -1,0 +1,138 @@
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+
+from mneme import (
+    EvidenceIndex,
+    MemoryIndex,
+    MemoryScope,
+    MemoryStore,
+    ScopeWorkspace,
+    SemanticIndex,
+)
+from mneme.cli import backfill_vectors, missing_vectors, retrieval_status
+
+NOW = datetime(2026, 12, 4, tzinfo=timezone.utc)
+
+
+class FakeEmbedder:
+    identity = "fake:2"
+    dimensions = 2
+
+    def embed(self, texts, *, timeout_seconds=None):
+        del timeout_seconds
+        return tuple((1.0, 0.0) for _ in texts)
+
+
+def make_scope(path: Path):
+    store = MemoryStore(
+        ScopeWorkspace(path),
+        MemoryScope.PROJECT,
+        "project",
+    )
+    index = MemoryIndex(store.workspace)
+    evidence = EvidenceIndex(store.workspace)
+    store.create_note(
+        "notes/one.md",
+        "# One\n\nhidden concept",
+        note_id="one",
+        now=NOW,
+    )
+    index.rebuild(store)
+    return store, index, evidence
+
+
+def test_missing_vector_cli_reports_fact_without_pending(
+    tmp_path: Path,
+    capsys,
+) -> None:
+    path = tmp_path / "project"
+    make_scope(path)
+
+    exit_code = missing_vectors.main(
+        [
+            str(path),
+            "--scope-id",
+            "project",
+            "--provider-identity",
+            "fake:2",
+            "--json",
+        ]
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    assert exit_code == 1
+    assert payload["status"] == "missing"
+    assert payload["counts"]["documents"] == 1
+
+
+def test_retrieval_status_cli_is_structured_and_secret_free(
+    tmp_path: Path,
+    capsys,
+) -> None:
+    path = tmp_path / "project"
+    make_scope(path)
+
+    exit_code = retrieval_status.main(
+        [
+            str(path),
+            "--scope-id",
+            "project",
+            "--provider-identity",
+            "https://secret.example/v1:key",
+            "--json",
+        ]
+    )
+
+    output = capsys.readouterr().out
+    payload = json.loads(output)
+    assert exit_code == 0
+    assert payload["schema_version"] == 1
+    assert payload["missing_documents"] == 1
+    assert "secret.example" not in output
+    assert "api_key" not in output
+
+
+def test_backfill_documents_uses_fact_diff(tmp_path: Path) -> None:
+    path = tmp_path / "project"
+    store, index, evidence = make_scope(path)
+    semantic = SemanticIndex(
+        workspace=store.workspace,
+        store=store,
+        memory_index=index,
+        evidence_index=evidence,
+        provider=FakeEmbedder(),
+    )
+
+    assert semantic.missing_document_hashes()
+    assert semantic.backfill_documents(batch_size=1, deadline_seconds=5) == 1
+    assert semantic.missing_document_hashes() == ()
+
+
+def test_backfill_cli_dry_run_does_not_call_provider(
+    tmp_path: Path,
+    capsys,
+) -> None:
+    path = tmp_path / "project"
+    make_scope(path)
+
+    exit_code = backfill_vectors.main(
+        [
+            str(path),
+            "--scope-id",
+            "project",
+            "--model",
+            "fake",
+            "--dimensions",
+            "2",
+            "--base-url",
+            "https://example.invalid/v1",
+            "--dry-run",
+            "--json",
+        ]
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    assert exit_code == 1
+    assert payload["status"] == "dry-run"
+    assert payload["counts"]["remaining"] == 1

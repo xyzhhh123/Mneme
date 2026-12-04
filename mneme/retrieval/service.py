@@ -7,8 +7,9 @@ import re
 import sqlite3
 import time
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
+from threading import RLock
 
 from ..domain import (
     EvidenceRef,
@@ -52,6 +53,16 @@ from .types import (
 )
 
 _CJK = re.compile(r"[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]")
+_CURSOR_BASE = 10_000
+
+
+@dataclass(slots=True)
+class _SearchSnapshot:
+    token: int
+    signature: tuple[object, ...]
+    rows: tuple[SearchHit, ...]
+    diagnostics: tuple[RouteDiagnostic, ...]
+    expires_at: float
 
 
 class RetrievalService:
@@ -66,6 +77,8 @@ class RetrievalService:
         policy: RetrievalPolicy | None = None,
         clock: Callable[[], datetime] | None = None,
         reranker: CandidateReranker | None = None,
+        cursor_snapshot_ttl_seconds: float = 300.0,
+        cursor_snapshot_limit: int = 128,
     ) -> None:
         self.store = store
         self.index = index
@@ -73,11 +86,27 @@ class RetrievalService:
         self.semantic_index = semantic_index
         self.policy = policy or RetrievalPolicy()
         self._clock = clock or (lambda: datetime.now(timezone.utc))
+        if cursor_snapshot_ttl_seconds <= 0:
+            raise InvalidRecordError(
+                "cursor_snapshot_ttl_seconds must be positive"
+            )
+        if cursor_snapshot_limit < 1:
+            raise InvalidRecordError(
+                "cursor_snapshot_limit must be positive"
+            )
+        self.cursor_snapshot_ttl_seconds = cursor_snapshot_ttl_seconds
+        self.cursor_snapshot_limit = cursor_snapshot_limit
+        self._cursor_snapshots: dict[int, _SearchSnapshot] = {}
+        self._cursor_tokens = 0
+        self._cursor_lock = RLock()
         self.reranker = reranker
         if self.reranker is None and semantic_index is not None:
             self.reranker = SemanticCandidateReranker(semantic_index)
 
     def search(self, request: SearchRequest) -> SearchResults:
+        token, offset = _decode_snapshot_cursor(request.cursor)
+        if token is not None:
+            return self._search_snapshot(request, token=token, offset=offset)
         with exclusive_lock(self.store.workspace.lock_path):
             now = self._now()
             match_query = build_fts_query(
@@ -102,6 +131,54 @@ class RetrievalService:
                 next_cursor=next_cursor,
                 route_diagnostics=diagnostics,
             )
+
+    def _search_snapshot(
+        self,
+        request: SearchRequest,
+        *,
+        token: int,
+        offset: int,
+    ) -> SearchResults:
+        now = time.monotonic()
+        signature = _request_signature(request)
+        with self._cursor_lock:
+            snapshot = self._cursor_snapshots.get(token)
+            if (
+                snapshot is None
+                or snapshot.expires_at <= now
+                or snapshot.signature != signature
+            ):
+                if snapshot is not None and snapshot.expires_at <= now:
+                    self._cursor_snapshots.pop(token, None)
+                return SearchResults(
+                    request=request,
+                    hits=(),
+                    next_cursor=None,
+                    route_diagnostics=(
+                        RouteDiagnostic(
+                            route="cursor",
+                            status="unavailable",
+                            message="stale or invalid pagination cursor",
+                            error_class="StaleCursor",
+                        ),
+                    ),
+                    cursor_status="stale",
+                )
+            rows = snapshot.rows
+            diagnostics = snapshot.diagnostics
+        page_end = min(offset + request.limit, len(rows))
+        hits = rows[offset:page_end]
+        next_cursor = (
+            _encode_snapshot_cursor(token, page_end)
+            if page_end < len(rows)
+            else None
+        )
+        return SearchResults(
+            request=request,
+            hits=hits,
+            next_cursor=next_cursor,
+            route_diagnostics=diagnostics,
+        )
 
     def read_memory(
         self,
@@ -319,8 +396,7 @@ class RetrievalService:
         fused, rerank_diagnostics = self._rerank_if_enabled(fused, request)
         fused = _select_hits(fused, request)
         fused = self._append_neighbors(fused, request, now=now)
-        hits, next_cursor = _page(fused, request)
-        return hits, next_cursor, (
+        diagnostics = (
             RouteDiagnostic(
                 route="memory_fts",
                 status="ok" if lexical else "empty",
@@ -332,6 +408,12 @@ class RetrievalService:
             *graph_diagnostics,
             *rerank_diagnostics,
         )
+        hits, next_cursor = self._page_with_snapshot(
+            fused,
+            request,
+            diagnostics,
+        )
+        return hits, next_cursor, diagnostics
 
     def _memory_hierarchy_hits(
         self,
@@ -991,8 +1073,7 @@ class RetrievalService:
         fused = self._append_neighbors(fused, request, now=now)
         if self.policy.group_by_session:
             fused = _group_by_session(fused)
-        hits, next_cursor = _page(fused, request)
-        return hits, next_cursor, (
+        diagnostics = (
             RouteDiagnostic(
                 route="evidence_event_fts",
                 status="ok" if events else "empty",
@@ -1014,6 +1095,12 @@ class RetrievalService:
             *hierarchy_diagnostics,
             *rerank_diagnostics,
         )
+        hits, next_cursor = self._page_with_snapshot(
+            fused,
+            request,
+            diagnostics,
+        )
+        return hits, next_cursor, diagnostics
 
     def _temporal_hits(
         self,
@@ -1470,6 +1557,41 @@ class RetrievalService:
                     latency_ms=(time.perf_counter() - started) * 1000,
                 ),
             )
+
+    def _page_with_snapshot(
+        self,
+        rows: tuple[SearchHit, ...],
+        request: SearchRequest,
+        diagnostics: tuple[RouteDiagnostic, ...],
+    ) -> tuple[tuple[SearchHit, ...], int | None]:
+        hits, next_cursor = _page(rows, request)
+        if next_cursor is None:
+            return hits, None
+        now = time.monotonic()
+        with self._cursor_lock:
+            expired = [
+                token
+                for token, snapshot in self._cursor_snapshots.items()
+                if snapshot.expires_at <= now
+            ]
+            for token in expired:
+                self._cursor_snapshots.pop(token, None)
+            while len(self._cursor_snapshots) >= self.cursor_snapshot_limit:
+                oldest = min(
+                    self._cursor_snapshots,
+                    key=lambda token: self._cursor_snapshots[token].expires_at,
+                )
+                self._cursor_snapshots.pop(oldest, None)
+            self._cursor_tokens += 1
+            token = self._cursor_tokens
+            self._cursor_snapshots[token] = _SearchSnapshot(
+                token=token,
+                signature=_request_signature(request),
+                rows=rows,
+                diagnostics=diagnostics,
+                expires_at=now + self.cursor_snapshot_ttl_seconds,
+            )
+        return hits, _encode_snapshot_cursor(token, next_cursor)
 
     def _rerank_candidate(self, hit: SearchHit) -> RerankCandidate:
         text = ""
@@ -2260,6 +2382,31 @@ class RetrievalService:
 def _like_prefix(value: str) -> str:
     escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return escaped + "%"
+
+
+def _encode_snapshot_cursor(token: int, offset: int) -> int:
+    return token * _CURSOR_BASE + offset
+
+
+def _decode_snapshot_cursor(value: int) -> tuple[int | None, int]:
+    if value < _CURSOR_BASE:
+        return None, value
+    return divmod(value, _CURSOR_BASE)
+
+
+def _request_signature(request: SearchRequest) -> tuple[object, ...]:
+    return (
+        request.query,
+        request.domain,
+        request.limit,
+        request.excerpt_chars,
+        request.match_mode,
+        request.path_prefix,
+        request.session_ids,
+        request.parent_source_ids,
+        request.after,
+        request.before,
+    )
 
 
 def _memory_record_matches_request(

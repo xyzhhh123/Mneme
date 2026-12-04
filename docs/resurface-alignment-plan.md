@@ -2,7 +2,7 @@
 
 ## 文档状态
 
-- 状态：评审后的实施草案，尚未开始本计划的代码改动
+- 状态：Phase 0–6 已实现，Phase 7 保留为可选产品决策
 - Mneme 基线：`c7179c3`
 - Resurface 参考版本：`2e56bdb Update to version 6`
 - Resurface 本地源码：`H:\Desktop\LLM learning\AgentLearn\Resurface`
@@ -151,11 +151,19 @@ def scores
 | 0. 冻结基线和错误契约 | P0 | 无 | 已完成 |
 | 1. failure/backpressure 语义 | P1 | 阶段 0 | 已完成 |
 | 2. memory/evidence/vector generation | P1 | 阶段 0 | 已完成 |
-| 3. leased space index 和 byte budget | P1 | 阶段 2 | 待开始 |
-| 4. missing/backfill/runtime status | P2 | 阶段 2 | 待开始 |
-| 5. 确定性运行门禁 | P2 | 阶段 1、3 | 待开始 |
-| 6. snapshot pagination | P2 | 独立评审 | 待开始 |
-| 7. 结果组装对齐 | 可选 | 阶段 1–3 | 待开始 |
+| 3. leased space index 和 byte budget | P1 | 阶段 2 | 已完成 |
+| 4. missing/backfill/runtime status | P2 | 阶段 2 | 已完成 |
+| 5. 确定性运行门禁 | P2 | 阶段 1、3 | 已完成 |
+| 6. snapshot pagination | P2 | 独立评审 | 已完成 |
+| 7. 结果组装对齐 | 可选 | 阶段 1–3 | 未纳入本轮 |
+
+当前验证基线：
+
+- full suite：`229 passed, 1 skipped`；
+- maintenance scripts：`mneme-missing-vectors`、`mneme-backfill-vectors`、
+  `mneme-retrieval-status`；
+- snapshot cursor 保持整数 API，stale cursor 使用
+  `SearchResults.cursor_status="stale"`。
 
 ### 阶段 0：冻结基线和错误契约
 

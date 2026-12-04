@@ -210,6 +210,7 @@ class SearchResults:
     hits: tuple[SearchHit, ...]
     next_cursor: int | None = None
     route_diagnostics: tuple[RouteDiagnostic, ...] = ()
+    cursor_status: Literal["ok", "stale"] = "ok"
 
 
 @dataclass(frozen=True, slots=True)
